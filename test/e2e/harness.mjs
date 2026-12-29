@@ -22,7 +22,10 @@ export function sandbox() {
 export async function launch(box, settings = {}, args = []) {
   write(join(box.data, 'settings.json'), JSON.stringify({ shortcuts: { open: '', format: '', unescape: '', todo: '', note: '' }, ...settings }))
   const app = await _electron.launch({ ...(process.env.ZEN_EXE ? { executablePath: resolve(process.env.ZEN_EXE), args } : { args: [resolve('.'), ...args] }), env: { ...process.env, ZEN_STRIKE_DATA: box.data, ZEN_CLAUDE_HOME: box.home } })
-  const page = await app.firstWindow({ timeout: 90000 })
+  let page = await app.firstWindow({ timeout: 90000 })
+  // The end-of-day card can open before the main window on a slow start.
+  const isMain = (w) => /^file:/.test(w.url()) && !w.url().includes('#popup')
+  if (!args.includes('--boot')) for (let i = 0; i < 100 && !isMain(page); i++) { page = app.windows().find(isMain) ?? page; await new Promise((r) => setTimeout(r, 100)) }
   const errors = []
   page.on('pageerror', (e) => errors.push(e.message))
   page.on('console', (m) => { if (m.type() === 'error') errors.push(m.text()) })

@@ -1,4 +1,4 @@
-import { useId, useRef, useState } from 'react'
+import { useId, useRef, useState, type ReactNode } from 'react'
 import { Clock } from 'lucide-react'
 import { minutesOf, parseTime, timeOf } from '../../shared/schedule'
 
@@ -7,7 +7,7 @@ const show = (m: number) => new Date(2000, 0, 1, 0, m).toLocaleTimeString([], { 
 const HOURS = twelve ? [12, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11] : Array.from({ length: 24 }, (_, i) => i)
 
 /** Pick a time by clicking, or type it any way you like: 5:50 pm, 17:50, 1750. Closing keeps it, Escape does not. */
-export function TimePicker({ label, value, onChange }: { label: string; value: string; onChange: (v: string) => void }) {
+export function TimePicker({ label, value, onChange, children }: { children?: ReactNode; label: string; value: string; onChange: (v: string) => void }) {
   const id = useId(), pop = useRef<HTMLDivElement>(null), cancelled = useRef(false)
   const [m, setM] = useState(() => minutesOf(value) ?? 0), [typed, setTyped] = useState('')
   const h = Math.floor(m / 60), min = m % 60, bad = !!typed && !parseTime(typed)
@@ -26,6 +26,7 @@ export function TimePicker({ label, value, onChange }: { label: string; value: s
       <div className="cells" role="group" aria-label="Hour">{HOURS.map((x) => { const v = twelve ? (x % 12) + (h >= 12 ? 12 : 0) : x; return <button type="button" key={x} aria-pressed={v === h} onClick={() => pick(v * 60 + min)}>{x}</button> })}</div>
       <small>Minute</small>
       <div className="cells" role="group" aria-label="Minute">{Array.from({ length: 12 }, (_, i) => i * 5).map((x) => <button type="button" key={x} aria-pressed={x === min} onClick={() => pick(h * 60 + x)}>{String(x).padStart(2, '0')}</button>)}</div>
+      {children}
       <footer>{twelve && <div className="days" role="group" aria-label="Half of the day">{['AM', 'PM'].map((x, i) => <button type="button" key={x} aria-pressed={(h >= 12) === !!i} onClick={() => pick((h % 12 + i * 12) * 60 + min)}>{x}</button>)}</div>}
         <button type="button" className="btn primary" disabled={bad} onClick={() => pop.current!.hidePopover()}>Set time</button></footer>
     </div>

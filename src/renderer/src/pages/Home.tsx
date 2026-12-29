@@ -1,14 +1,27 @@
-import { ArrowRight, Play } from 'lucide-react'
+import { useState } from 'react'
+import { ArrowRight, CalendarClock, Play } from 'lucide-react'
 import type { DailyState } from '../../../shared/types'
 import { total } from '../../../shared/tasks'
 import { api, useData } from '../api'
 import type { Page } from '../main'
 import { Act, Enso, Keys } from '../ui'
 import { Setup } from './Setup'
+import { openDay } from './Daily'
 
 const STATUS: Record<DailyState['phase'], string> = {
   idle: 'Nothing drafted yet.', gathering: "Reading today's work.", drafting: 'Claude is drafting your tasks.', ready: 'Your draft is ready to review.',
   creating: 'Creating tasks in DevOps.', done: 'Today is logged. Nice work.', error: 'The draft needs your attention.'
+}
+
+/** A working day without any hours, while there is still time to log it. */
+function MissedDay({ days, go }: { days: number[]; go: (p: Page) => void }) {
+  const [recent] = useData(api.dailyRecent)
+  const [off, setOff] = useState<string[]>(() => { try { return JSON.parse(localStorage.getItem('days-off') ?? '[]') } catch { return [] } })
+  const missed = recent?.slice(1, 2).find((d) => !d.hours && days.includes(new Date(`${d.day}T12:00`).getDay()) && !off.includes(d.day))
+  if (!missed) return null
+  return <section className="missing missed"><CalendarClock size={20} /><div><h2>Nothing is logged for yesterday</h2><p className="muted">You can still log it now.</p></div>
+    <button className="btn quiet" onClick={() => { const next = [missed.day, ...off].slice(0, 10); localStorage.setItem('days-off', JSON.stringify(next)); setOff(next) }}>I was off</button>
+    <button className="btn primary" onClick={() => { openDay(missed.day); go('daily') }}>Log yesterday</button></section>
 }
 
 function MissingTools() {
@@ -40,6 +53,7 @@ export function Home({ go }: { go: (p: Page) => void }) {
           <button className="btn primary" onClick={() => go(ready ? 'daily' : 'settings')}>{ready ? 'Open daily log' : 'Set up'}<ArrowRight size={15} /></button>
         </div>
       </section>
+      {ready && <MissedDay days={cfg.settings.daily.days} go={go} />}
       <MissingTools />
       <div className="two">
         <section>
@@ -52,7 +66,7 @@ export function Home({ go }: { go: (p: Page) => void }) {
         <section>
           <h2>Workspace</h2>
           {steps.length ? <>
-            <p className="muted">{live.length ? `Running: ${live.map((p) => p.name).join(', ')}` : `${steps.filter((s) => s.enabled).length} steps ready to start.`}</p>
+            <p className="muted">{live.length ? `Running: ${live.map((p) => p.name).join(', ')}` : `${steps.filter((s) => s.enabled).length} ${steps.filter((s) => s.enabled).length === 1 ? 'step' : 'steps'} ready to start.`}</p>
             <div className="row"><Act run={async () => { await api.runAll(); go('launch') }}><Play size={15} />Start my workspace</Act><button className="link" onClick={() => go('launch')}>Edit steps</button></div>
           </> : <><p className="muted">Open your projects and dev servers together, now or when Windows starts.</p><button className="btn" onClick={() => go('launch')}>Set up Launchpad</button></>}
           {Object.values(cfg.settings.shortcuts).some(Boolean) && <h2 className="gap">Shortcuts</h2>}

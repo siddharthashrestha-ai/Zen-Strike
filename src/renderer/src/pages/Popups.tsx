@@ -15,7 +15,7 @@ export function DailyPopup() {
   return (
     <div className="popup">
       <header><Logo size={18} /><b>Your day</b><span>{total(s.plan) || made ? `${s.phase === 'done' ? '' : `${total(s.plan)} h drafted`}` : ''}</span></header>
-      {s.phase === 'done' ? <><div className="fill center"><h2>Logged</h2><p>{made} {made === 1 ? 'task' : 'tasks'} created{s.results.length > made ? `, ${s.results.length - made} already there` : ''}.</p></div><footer><button className="btn primary" onClick={() => act(api.closePopup())}>Close</button><button className="btn" onClick={() => act(api.show('daily'))}>Change or add something</button></footer></>
+      {s.phase === 'done' ? <><div className="fill center"><h2>Logged</h2><p>{made} {made === 1 ? 'task' : 'tasks'} created{s.results.length > made ? `, ${s.results.length - made} already there` : ''}.</p><p className="muted">You can still change them today or tomorrow.</p></div><footer><button className="btn primary" onClick={() => act(api.closePopup())}>Close</button><button className="btn" onClick={() => act(api.show('daily'))}>Change or add something</button></footer></>
         : s.phase === 'creating' ? <div className="fill center"><LoaderCircle className="spin" /><p>Creating task {s.results.length + 1} of {s.plan.length}</p></div>
         : <>
           <div className="fill">

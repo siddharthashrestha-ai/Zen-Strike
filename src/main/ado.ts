@@ -162,9 +162,9 @@ export class Ado {
     return items.sort((a, b) => String(b.fields['System.CreatedDate'] ?? '').localeCompare(String(a.fields['System.CreatedDate'] ?? '')))
   }
 
-  /** Today's tasks with everything that can be edited, straight from DevOps. */
-  async loggedToday(): Promise<LoggedTask[]> {
-    const ids = (await this.myTasksSince(0)).map((w) => w.id).slice(0, 200)
+  /** Tasks with everything that can be edited, straight from DevOps. */
+  async editable(list: number[]): Promise<LoggedTask[]> {
+    const ids = list.slice(0, 200)
     if (!ids.length) return []
     const all = (await this.call('GET', `_apis/wit/workitems?ids=${ids.join(',')}&$expand=relations&api-version=7.0`)).value as WorkItem[]
     const parentOf = (w: WorkItem) => { const r = (w.relations ?? []).find((x) => x.rel === PARENT) ?? (w.relations ?? []).find((x) => x.rel === RELATED && x.url.includes('/workItems/')); return r ? Number(r.url.split('/').pop()) : null }
@@ -218,9 +218,10 @@ export class Ado {
     return null
   }
 
-  async create(plan: PlanTask[], onResult: (r: CreateResult) => void): Promise<void> {
-    const [today, recent] = await Promise.all([this.myTasksSince(0), this.myTasksSince(60)])
-    const done = new Set(today.map(titleOf))
+  /** Titles in `taken` are already logged for that day and are never created twice. */
+  async create(plan: PlanTask[], taken: string[], onResult: (r: CreateResult) => void): Promise<void> {
+    const recent = await this.myTasksSince(60)
+    const done = new Set(taken)
     const assignee = await this.assignee(recent), custom = await this.custom()
     let loose: [string, string] | null | undefined
     for (const t of plan) {

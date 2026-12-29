@@ -110,7 +110,7 @@ function applySettings() {
   // Only the installed app may register itself; a development or test run would replace the real entry.
   if (app.isPackaged && !process.env.ZEN_STRIKE_DATA) app.setLoginItemSettings({ openAtLogin: s.openAtLogin, args: ['--boot'] })
   send('settings')
-  if (dailyInstance) send('daily', dailyInstance.state)
+  if (dailyInstance) send('daily')
 }
 
 function quit() {
@@ -145,7 +145,7 @@ else {
   void app.whenReady().then(() => {
     Menu.setApplicationMenu(null)
     const d = daily()
-    d.onChange = (s) => send('daily', s)
+    d.onChange = () => send('daily')
     d.onReady = () => {
       if (main?.isVisible() && main.isFocused()) return show('daily')
       openPopup('daily')
@@ -167,7 +167,7 @@ else {
 
     const host: Host = {
       daily: d, launcher, radar, fixer, updater,
-      update: (unsaved) => update(updater, unsaved, ['gathering', 'drafting', 'creating'].includes(d.state.phase) || d.state.thinking || fixer.busy), main: () => main, show, applySettings,
+      update: (unsaved) => update(updater, unsaved, d.working || fixer.busy), main: () => main, show, applySettings,
       closePopups: () => popup?.close(),
       hotkeys: () => keys,
       takeHandoff: () => { const x = handoff; handoff = null; return x },

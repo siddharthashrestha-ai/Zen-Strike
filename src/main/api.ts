@@ -4,7 +4,7 @@ import { existsSync } from 'node:fs'
 import { readdir } from 'node:fs/promises'
 import { join } from 'node:path'
 import type { After, HotkeyStatus, JsonHandoff, LaunchStep, PlanTask, Settings, Todo } from '../shared/types'
-import { dayKey, minutesOf } from '../shared/schedule'
+import { dayKey, minutesOf, openDays } from '../shared/schedule'
 import * as brain from './brain'
 import { findClaude } from './claude'
 import type { Daily } from './daily'
@@ -74,10 +74,12 @@ export function createApi(h: Host) {
       h.todosChanged()
     },
 
-    notes: () => getNotes(dayKey(new Date())),
-    addNote: (text: string) => {
+    notes: (day?: string) => getNotes(day ?? dayKey(new Date())),
+    addNote: (text: string, day?: string) => {
       if (!text.trim()) return
-      setNotes([{ id: randomUUID(), at: new Date().toISOString(), text: text.trim().slice(0, 1000) }, ...getNotes()])
+      const late = !!day && day !== dayKey(new Date())
+      if (late && !openDays().includes(day)) throw new Error('That day is closed.')
+      setNotes([{ id: randomUUID(), at: (late ? new Date(`${day}T12:00`) : new Date()).toISOString(), text: text.trim().slice(0, 1000), ...(late && { late }) }, ...getNotes()])
       h.notesChanged()
     },
     removeNote: (id: string) => { setNotes(getNotes().filter((n) => n.id !== id)); h.notesChanged() },
@@ -112,18 +114,21 @@ export function createApi(h: Host) {
       return [...out, ...run]
     },
 
-    daily: () => h.daily.state,
+    /** Every day-based call takes the day last. Without one it means today. */
+    daily: (day?: string) => h.daily.get(day),
+    dailyRecent: () => h.daily.recent(),
+    dailyOpen: (day?: string) => h.daily.openLogged(day),
     dailyNext: () => h.daily.next(),
     dailyWeek: () => h.daily.week(),
-    dailyDraft: () => h.daily.draft(),
-    dailyChat: (t: string) => h.daily.chat(t.slice(0, 4000)),
-    dailyLogged: () => h.daily.logged(),
-    dailyRevise: (t: string) => h.daily.revise(t.trim().slice(0, 4000)),
-    dailyEditAfter: (e: After['edits'], a: PlanTask[]) => h.daily.editAfter(e, a),
-    dailySaveAfter: (e: After['edits'], a: PlanTask[]) => h.daily.saveAfter({ edits: e, adds: a }),
-    dailyEdit: (p: PlanTask[]) => h.daily.edit(p),
-    dailyHours: (n: number) => h.daily.setDayHours(n),
-    dailyApprove: (p: PlanTask[]) => h.daily.approve(p),
+    dailyDraft: (day?: string) => h.daily.draft(day),
+    dailyChat: (t: string, day?: string) => h.daily.chat(t.slice(0, 4000), day),
+    dailyLogged: (day?: string) => h.daily.logged(day),
+    dailyRevise: (t: string, day?: string) => h.daily.revise(t.trim().slice(0, 4000), day),
+    dailyEditAfter: (e: After['edits'], a: PlanTask[], day?: string) => h.daily.editAfter(e, a, day),
+    dailySaveAfter: (e: After['edits'], a: PlanTask[], day?: string) => h.daily.saveAfter({ edits: e, adds: a }, day),
+    dailyEdit: (p: PlanTask[], day?: string) => h.daily.edit(p, day),
+    dailyHours: (n: number, day?: string) => h.daily.setDayHours(n, day),
+    dailyApprove: (p: PlanTask[], day?: string) => h.daily.approve(p, day),
     dailySnooze: (m: number) => { h.daily.snooze(m); h.closePopups() },
     dailySkip: () => { h.daily.skip(); h.closePopups() },
 

@@ -1,6 +1,16 @@
 export const dayKey = (d: Date) =>
   `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`
 
+/** How many days back tasks can still be logged and changed. */
+export const DAYS_BACK = 3
+/** Today first, then the days that can still be logged. */
+export const openDays = (now = new Date()) => Array.from({ length: DAYS_BACK + 1 }, (_, i) => dayKey(new Date(now.getFullYear(), now.getMonth(), now.getDate() - i)))
+/** "Today", "Yesterday" or the name of the weekday. */
+export function dayName(day: string, now = new Date()) {
+  const i = openDays(now).indexOf(day)
+  return i === 0 ? 'Today' : i === 1 ? 'Yesterday' : new Date(`${day}T12:00`).toLocaleDateString('en', { weekday: 'long' })
+}
+
 export function minutesOf(time: string): number | null {
   const m = /^([01]?\d|2[0-3]):([0-5]\d)$/.exec(time.trim())
   return m ? Number(m[1]) * 60 + Number(m[2]) : null

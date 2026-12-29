@@ -103,7 +103,14 @@ export interface LoggedTask extends PlanTask {
   rich: boolean
 }
 
-export interface Note { id: string; at: string; text: string }
+export interface Note {
+  id: string
+  at: string
+  text: string
+  /** Written on a later day, so the time says nothing about the work. */
+  late?: boolean
+}
+export interface DaySummary { day: string; hours: number; tasks: number; draft: boolean }
 export interface ToolState { claude: string | null; signedIn: boolean; git: string | null; node: string | null }
 
 export interface ProcInfo {

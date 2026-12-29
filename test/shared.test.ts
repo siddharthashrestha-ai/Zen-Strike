@@ -3,7 +3,7 @@ import { describe, expect, it } from 'vitest'
 import { escapeText, expandNested, parse, print, sortKeys, unescapeText, childPath, JsonError } from '../src/shared/json'
 import { cleanEdit, collectionUrl, plainText, planErrors, planWarnings, storyIds } from '../src/shared/tasks'
 import { buildState, fresh, nextStep, type Radar, type RadarPr } from '../src/shared/radar'
-import { countdown, isDue, nextRun, parseTime } from '../src/shared/schedule'
+import { countdown, dayName, isDue, openDays, nextRun, parseTime } from '../src/shared/schedule'
 
 const fmt = (s: string, i: 0 | 2 = 0) => print(parse(s).root, i)
 
@@ -162,4 +162,10 @@ describe('logged tasks', () => {
     expect(plainText('<p>a &lt;b&gt;<br>c &amp;lt;</p>')).toEqual({ text: 'a <b>\nc &lt;', rich: false })
     expect(plainText('<ul><li>x</li></ul>').rich).toBe(true)
   })
+})
+
+describe('open days', () => {
+  it('goes back three days, also over a new year', () => expect(openDays(new Date(2027, 0, 2, 0, 5))).toEqual(['2027-01-02', '2027-01-01', '2026-12-31', '2026-12-30']))
+  it('reaches Friday on a Monday', () => expect(dayName('2026-12-25', new Date(2026, 11, 28))).toBe('Friday'))
+  it('names the days', () => expect(['2026-12-29', '2026-12-28', '2026-12-27'].map((d) => dayName(d, new Date(2026, 11, 29)))).toEqual(['Today', 'Yesterday', 'Sunday']))
 })
