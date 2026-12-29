@@ -1,0 +1,64 @@
+# Zen Strike
+
+A Windows desktop app for developers. It drafts your Azure DevOps tasks from the work you did today, watches your pull requests, starts your projects, formats JSON from any app and keeps your to-dos.
+
+## Download
+
+**[Download the newest installer](https://github.com/siddharthashrestha-ai/Zen-Strike/releases/latest/download/Zen-Strike-Setup.exe)** for Windows 10 or 11, 64-bit.
+
+The installer is not code signed yet, so Windows may show "Windows protected your PC". Choose **More info**, then **Run anyway**, only if you downloaded it from this page. Later versions arrive through the Update button inside the app.
+
+You do not need Node.js. On first start Zen Strike checks for the two things it works with and can install them for you:
+
+| Needed for | Program |
+| --- | --- |
+| Drafting tasks and pull request fixes | Claude Code, signed in with your own account |
+| Reading commits and applying fixes | Git |
+
+Everything else works without them. The daily log works with Azure DevOps projects that use the Agile process (User Story, Bug and Task).
+
+## How your day becomes DevOps tasks
+
+1. **Collect.** At the time you choose, or when you press Run now, the app reads your quick notes, what you asked Claude Code today, your commits and your work log. It also looks up the stories and bugs named there.
+2. **Draft.** That text goes to Claude through the Claude Code on your computer, with all tools switched off, so Claude can only answer with a task list.
+3. **Check.** The app checks every story number against DevOps. You read the draft, edit it, or tell Claude what to change.
+4. **Log.** Only after you say yes does the app create the tasks. Later the same day you can still change them, and each change waits for your save.
+
+## Shortcuts
+
+They work in every app and can be changed in Settings.
+
+| Keys | What it does |
+| --- | --- |
+| `Ctrl+Alt+J` | Format the selected JSON |
+| `Ctrl+Alt+U` | Unescape the selected text |
+| `Ctrl+Alt+P` | Write a note for today's log |
+| `Ctrl+Alt+T` | Add a to-do |
+| `Ctrl+Alt+Z` | Show or hide Zen Strike |
+
+## Privacy
+
+Your data stays in `%APPDATA%\Zen Strike`. The DevOps token is encrypted for your Windows account and is only sent to your DevOps server. Today's work text goes to Claude under your own login when you draft or chat. There is no Zen Strike server and no tracking.
+
+## Develop
+
+Needs Node.js 22 or newer.
+
+| Command | Use |
+| --- | --- |
+| `npm install`, then `npm run dev` | Run with live reload |
+| `npm test` | Unit tests |
+| `npm run build`, then `npm run e2e` | Drive the real app against throwaway data |
+| `npm run e2e:claude` | The same for the parts that use Claude. Uses your login and a fake DevOps server |
+| `npm run e2e:update` | Install and update a throwaway copy of the app |
+| `npm run release` | Build the installer on this computer |
+
+`src/shared` holds rules without side effects, `src/main` everything that touches Windows, DevOps and Claude, and `src/renderer` the interface.
+
+### Publish a new version
+
+1. Raise `version`: `npm version patch --no-git-tag-version`
+2. Add a section for that version to the top of `CHANGELOG.md`.
+3. Push to `main`.
+
+GitHub Actions tests it, builds the installer and publishes the release. Installed apps check every 15 minutes and then show the Update button. Every download is checked against the SHA-512 in `latest.json` before it runs. Anyone who can push to `main` can update every installed app, so give that access carefully.

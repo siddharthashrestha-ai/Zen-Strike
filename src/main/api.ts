@@ -1,0 +1,166 @@
+import { app, clipboard, dialog, shell, type BrowserWindow } from 'electron'
+import { randomUUID } from 'node:crypto'
+import { existsSync } from 'node:fs'
+import { readdir } from 'node:fs/promises'
+import { join } from 'node:path'
+import type { After, HotkeyStatus, JsonHandoff, LaunchStep, PlanTask, Settings, Todo } from '../shared/types'
+import { dayKey, minutesOf } from '../shared/schedule'
+import * as brain from './brain'
+import { findClaude } from './claude'
+import type { Daily } from './daily'
+import type { Fixer } from './fixer'
+import type { RadarWatch } from './radar'
+import type { Updater } from './updater'
+import type { Launcher } from './launcher'
+import { disableLegacy, importLegacy, legacyStatus } from './legacy'
+import { checkTools, installTool, signInClaude } from './tools'
+import { getNotes, getSettings, getSteps, getTodos, hasPat, setNotes, setPat, setSettings, setSteps, setTodos } from './store'
+
+export interface Host {
+  daily: Daily
+  launcher: Launcher
+  radar: RadarWatch
+  fixer: Fixer
+  updater: Updater
+  update(unsaved: boolean): Promise<void>
+  main(): BrowserWindow | null
+  show(page?: string): void
+  closePopups(): void
+  applySettings(): void
+  hotkeys(): HotkeyStatus[]
+  takeHandoff(): JsonHandoff | null
+  todosChanged(): void
+  notesChanged(): void
+  toolsChanged(): void
+  suspendKeys(on: boolean): void
+}
+
+const has = async (dir: string, test: (n: string) => boolean) => (await readdir(dir).catch(() => [])).some(test)
+
+export function createApi(h: Host) {
+  const step = (s: Partial<LaunchStep> & Pick<LaunchStep, 'kind' | 'name' | 'target'>): LaunchStep => ({ id: randomUUID(), delay: 0, enabled: true, ...s })
+  let tools: ReturnType<typeof checkTools> | undefined
+  let updated = process.argv.includes('--updated')
+  return {
+    getSettings: () => ({ settings: getSettings(), hasPat: hasPat(), hotkeys: h.hotkeys(), version: app.getVersion(), packaged: app.isPackaged }),
+    saveSettings: (s: Settings) => {
+      if (minutesOf(s.daily.time) === null) throw new Error('Use a 24-hour time such as 17:50.')
+      if (!(s.daily.dayHours >= 0.5 && s.daily.dayHours <= 24)) throw new Error('Day hours must be between 0.5 and 24.')
+      if (!(s.radar.minutes >= 2 && s.radar.minutes <= 240)) throw new Error('Check for pull requests every 2 to 240 minutes.')
+      const old = getSettings().daily
+      setSettings(s)
+      if (old.url !== s.daily.url || old.project !== s.daily.project) h.radar.reset()
+      const d = s.daily
+      if (old.time !== d.time || old.enabled !== d.enabled || old.days.join() !== d.days.join()) h.daily.rearm()
+      h.applySettings()
+    },
+    update: () => h.updater.state,
+    updateCheck: () => h.updater.check(),
+    updateNow: (unsaved: boolean) => h.update(unsaved),
+    /** True once, right after an update brought this version in. */
+    justUpdated: () => { const x = updated; updated = false; return x },
+    savePat: (pat: string) => { setPat(pat.trim()); h.radar.reset() },
+    testDevOps: async () => h.daily.ado().me(),
+    testClaude: () => findClaude(),
+    legacy: () => legacyStatus(),
+    importLegacy: () => { importLegacy(); h.radar.reset(); h.applySettings() },
+    disableLegacy: () => disableLegacy(),
+
+    todos: () => getTodos(),
+    saveTodos: (t: Todo[]) => { setTodos(t); h.todosChanged() },
+    addTodo: (text: string, priority: Todo['priority'] = 'normal') => {
+      if (!text.trim()) return
+      setTodos([{ id: randomUUID(), text: text.trim().slice(0, 500), done: false, priority, created: new Date().toISOString() }, ...getTodos()])
+      h.todosChanged()
+    },
+
+    notes: () => getNotes(dayKey(new Date())),
+    addNote: (text: string) => {
+      if (!text.trim()) return
+      setNotes([{ id: randomUUID(), at: new Date().toISOString(), text: text.trim().slice(0, 1000) }, ...getNotes()])
+      h.notesChanged()
+    },
+    removeNote: (id: string) => { setNotes(getNotes().filter((n) => n.id !== id)); h.notesChanged() },
+
+    tools: (again = false) => { if (again) tools = undefined; return (tools ??= checkTools()) },
+    installTool: (t: string) => installTool(t).finally(() => { tools = undefined; h.toolsChanged() }),
+    signInClaude: () => signInClaude(),
+
+    steps: () => getSteps(),
+    saveSteps: (s: LaunchStep[]) => setSteps(s),
+    procs: () => h.launcher.list(),
+    log: (id: string) => h.launcher.log(id),
+    runAll: () => { h.closePopups(); void h.launcher.runAll(getSteps()) },
+    runStep: (id: string) => { const s = getSteps().find((x) => x.id === id); if (s) return h.launcher.run(s) },
+    stopStep: (id: string) => h.launcher.stop(id),
+    cancelWaiting: () => h.launcher.cancelWaiting(),
+    /** Looks for the projects inside a workspace and proposes steps; nothing runs until the user presses start. */
+    suggestSteps: async (workspace: string): Promise<LaunchStep[]> => {
+      if (!existsSync(workspace)) throw new Error('That folder does not exist.')
+      const out = [step({ kind: 'vscode', name: 'Main workspace', target: workspace })]
+      const run: LaunchStep[] = []
+      for (const d of (await readdir(workspace, { withFileTypes: true })).filter((x) => x.isDirectory() && !x.name.startsWith('.') && x.name !== 'node_modules')) {
+        const p = join(workspace, d.name)
+        if (!existsSync(join(p, '.git'))) continue
+        out.push(step({ kind: 'vscode', name: d.name, target: p, delay: 2 }))
+        if (existsSync(join(p, 'angular.json'))) run.push(step({ kind: 'command', name: 'Angular UI', target: p, command: 'node --max-old-space-size=8192 node_modules/@angular/cli/bin/ng serve', delay: 5 }))
+        for (const s of await readdir(p, { withFileTypes: true })) {
+          if (s.isDirectory() && /WebApi$/i.test(s.name) && await has(join(p, s.name), (n) => n.endsWith('.csproj'))) run.push(step({ kind: 'command', name: '.NET API', target: join(p, s.name), command: 'dotnet run', delay: 5 }))
+        }
+        if (await has(p, (n) => n.endsWith('.sln'))) for (const s of await readdir(p, { withFileTypes: true })) if (s.isDirectory() && await has(join(p, s.name), (n) => n.endsWith('.sqlproj'))) run.push(step({ kind: 'command', name: 'Database build', target: join(p, s.name), command: 'dotnet build', delay: 5, enabled: false }))
+      }
+      return [...out, ...run]
+    },
+
+    daily: () => h.daily.state,
+    dailyNext: () => h.daily.next(),
+    dailyWeek: () => h.daily.week(),
+    dailyDraft: () => h.daily.draft(),
+    dailyChat: (t: string) => h.daily.chat(t.slice(0, 4000)),
+    dailyLogged: () => h.daily.logged(),
+    dailyRevise: (t: string) => h.daily.revise(t.trim().slice(0, 4000)),
+    dailyEditAfter: (e: After['edits'], a: PlanTask[]) => h.daily.editAfter(e, a),
+    dailySaveAfter: (e: After['edits'], a: PlanTask[]) => h.daily.saveAfter({ edits: e, adds: a }),
+    dailyEdit: (p: PlanTask[]) => h.daily.edit(p),
+    dailyHours: (n: number) => h.daily.setDayHours(n),
+    dailyApprove: (p: PlanTask[]) => h.daily.approve(p),
+    dailySnooze: (m: number) => { h.daily.snooze(m); h.closePopups() },
+    dailySkip: () => { h.daily.skip(); h.closePopups() },
+
+    radar: () => h.radar.state,
+    radarRefresh: () => h.radar.refresh(),
+    fixes: () => h.fixer.list(),
+    fix: (pr: number) => h.fixer.get(pr).state,
+    fixOpen: (pr: number) => h.fixer.get(pr).open(),
+    fixStart: (pr: number) => h.fixer.get(pr).start(),
+    fixChat: (pr: number, t: string) => h.fixer.get(pr).chat(t.slice(0, 4000)),
+    fixSavePr: (pr: number, v: number, id: string, title: string, description: string) => h.fixer.get(pr).savePr(v, id, title, description),
+    fixPush: (pr: number, v: number, ids: string[], message: string) => h.fixer.get(pr).push(v, ids, message),
+    fixLocal: (pr: number, v: number, ids: string[]) => h.fixer.get(pr).applyLocal(v, ids),
+    openDevOps: (url: string) => {
+      const u = new URL(url)
+      if (u.origin !== new URL(getSettings().daily.url).origin) throw new Error('That link is not on your DevOps server.')
+      return shell.openExternal(u.href)
+    },
+
+    brain: () => brain.overview(),
+    brainRead: (p: string) => brain.readBrain(p),
+    brainWrite: (p: string, before: string, t: string) => brain.writeBrain(p, before, t),
+    createSkill: (n: string, d: string, b: string) => brain.createSkill(n, d, b),
+    cleanTemp: () => brain.cleanTemp(),
+    history: (q: string) => brain.searchHistory(q),
+    resume: async (project: string, id: string) => brain.resumeSession(project, id, await findClaude()),
+    reveal: (p: string) => { if (existsSync(p)) shell.showItemInFolder(p) },
+
+    /** Off while the user records a new shortcut, so the old one does not fire. */
+    suspendKeys: (on: boolean) => h.suspendKeys(on),
+    takeHandoff: () => h.takeHandoff(),
+    copy: (t: string) => clipboard.writeText(t),
+    paste: () => clipboard.readText(),
+    pickFolder: async () => (await dialog.showOpenDialog(h.main()!, { properties: ['openDirectory'] })).filePaths[0] ?? null,
+    pickFile: async () => (await dialog.showOpenDialog(h.main()!, { properties: ['openFile'] })).filePaths[0] ?? null,
+    show: (page?: string) => { h.closePopups(); h.show(page) },
+    closePopup: () => h.closePopups()
+  }
+}
+export type Api = ReturnType<typeof createApi>

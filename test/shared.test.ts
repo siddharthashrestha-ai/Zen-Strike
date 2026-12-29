@@ -1,0 +1,165 @@
+import { newer, parseRelease } from '../src/shared/update'
+import { describe, expect, it } from 'vitest'
+import { escapeText, expandNested, parse, print, sortKeys, unescapeText, childPath, JsonError } from '../src/shared/json'
+import { cleanEdit, collectionUrl, plainText, planErrors, planWarnings, storyIds } from '../src/shared/tasks'
+import { buildState, fresh, nextStep, type Radar, type RadarPr } from '../src/shared/radar'
+import { countdown, isDue, nextRun, parseTime } from '../src/shared/schedule'
+
+const fmt = (s: string, i: 0 | 2 = 0) => print(parse(s).root, i)
+
+describe('json', () => {
+  it('matches JSON.stringify on ordinary data', () => {
+    const v = { a: [1, 2.5, -3e10, true, null], b: { c: 'x"y\n\u2028é', d: [], e: {} }, '': 'z' }
+    for (const n of [0, 2, 4]) expect(print(parse(JSON.stringify(v)).root, n)).toBe(JSON.stringify(v, null, n))
+  })
+  it('keeps big integers, trailing zeros and duplicate keys', () => {
+    expect(fmt('{"id":9223372036854775807,"n":1.10,"a":1,"a":2}')).toBe('{"id":9223372036854775807,"n":1.10,"a":1,"a":2}')
+  })
+  it('is safe with __proto__ and odd escapes', () => {
+    expect(fmt('{"__proto__":{"x":1}}')).toBe('{"__proto__":{"x":1}}')
+    expect(() => parse('"\\constructor"')).toThrow(JsonError)
+  })
+  it('repairs common mistakes and says so', () => {
+    const r = parse("{a:'it',/*c*/ \"b\":[1,2,],} // end")
+    expect(print(r.root, 0)).toBe('{"a":"it","b":[1,2]}')
+    expect(r.repairs.length).toBe(4)
+    expect(() => parse('{a:1}', false)).toThrow()
+  })
+  it('points at the error', () => {
+    try { parse('{\n  "a": 1\n  "b": 2\n}'); throw new Error('no') } catch (e) { expect(e).toMatchObject({ line: 3, col: 3 }) }
+    for (const bad of ['', '{', '[1', '"x', '{"a"}', '01', '1 2', '[,]', '{"a":}', '-', '"\\u12"']) expect(() => parse(bad), bad).toThrow(JsonError)
+    expect(() => parse('['.repeat(100000))).toThrow(JsonError)
+  })
+  it('unescapes any number of layers, quoted or not', () => {
+    const j = '{"a":"q\\"x","p":"C:\\\\t"}'
+    let s = j
+    for (let k = 1; k <= 3; k++) {
+      s = JSON.stringify(s)
+      expect(unescapeText(s)).toEqual({ text: j, layers: k })
+      expect(unescapeText(s.slice(1, -1)).text).toBe(j)
+    }
+    expect(unescapeText(j)).toEqual({ text: j, layers: 0 })
+    expect(unescapeText('plain').text).toBe('plain')
+    expect(unescapeText(escapeText(j)).text).toBe(j)
+  })
+  it('expands JSON held inside strings', () => {
+    const inner = JSON.stringify({ x: JSON.stringify([1]) })
+    const r = expandNested(parse(JSON.stringify({ body: inner, t: '[not json', n: '12' })).root)
+    expect(print(r.root, 0)).toBe('{"body":{"x":[1]},"t":"[not json","n":"12"}')
+    expect(r.expanded).toBe(2)
+  })
+  it('sorts keys and builds paths', () => {
+    expect(print(sortKeys(parse('{"b":1,"a":{"d":1,"c":2}}').root), 0)).toBe('{"a":{"c":2,"d":1},"b":1}')
+    expect(childPath(childPath('$', 'a b'), 0)).toBe('$["a b"][0]')
+  })
+  it('handles a large document quickly', () => {
+    const big = JSON.stringify(Array.from({ length: 60000 }, (_, i) => ({ id: i, name: `n${i}`, ok: true })))
+    const t = performance.now()
+    expect(fmt(big)).toBe(big)
+    expect(performance.now() - t).toBeLessThan(4000)
+  })
+})
+
+describe('tasks', () => {
+  const ok = { parent: 41001, group: 'User Story', category: 'Core Delivery', hours: 2.5, title: 'Worked on x', description: '' }
+  it('accepts valid plans and rejects unsafe ones', () => {
+    expect(planErrors([ok])).toEqual([])
+    for (const bad of [{ group: 'x' }, { category: 'x' }, { hours: 0.3 }, { hours: 0 }, { hours: NaN }, { title: ' ' }, { parent: 1.5 }]) expect(planErrors([{ ...ok, ...bad }]).length).toBe(1)
+    expect(planErrors([])).toHaveLength(1)
+    expect(planErrors([ok, ok])).toHaveLength(1)
+  })
+  it('warns when hours miss the day total', () => {
+    expect(planWarnings([ok], 5, 7.5)).toEqual([])
+    expect(planWarnings([ok], 0, 7.5)).toHaveLength(1)
+  })
+  it('finds story numbers and the collection', () => {
+    expect(storyIds('US 41001, bug#12345 and story: 41001, port 50013')).toEqual([41001, 12345])
+    expect(collectionUrl('https://h.example/Coll/Proj/_boards/')).toBe('https://h.example/Coll')
+  })
+})
+
+describe('schedule', () => {
+  const rule = { enabled: true, time: '17:50', windowMinutes: 20, days: [1, 2, 3, 4, 5] }
+  const at = (h: number, m: number, d = 22) => new Date(2026, 11, d, h, m)
+  it('fires once, inside the window, on chosen days', () => {
+    expect(isDue(rule, at(17, 49), undefined)).toBe(false)
+    expect(isDue(rule, at(17, 50), undefined)).toBe(true)
+    expect(isDue(rule, at(18, 11), undefined)).toBe(false)
+    expect(isDue(rule, at(17, 55), '2026-12-22')).toBe(false)
+    expect(isDue(rule, at(17, 55, 26), undefined)).toBe(false)
+  })
+  it('says when it runs next', () => {
+    const next = (n: Date, handled?: string, snooze?: number, r = rule) => nextRun(r, n, handled, snooze)?.toString()
+    expect(next(at(9, 0))).toBe(at(17, 50).toString())
+    expect(next(at(18, 0))).toBe(at(17, 50).toString())
+    expect(next(at(18, 11))).toBe(at(17, 50, 23).toString())
+    expect(next(at(9, 0), '2026-12-22')).toBe(at(17, 50, 23).toString())
+    expect(next(at(20, 0, 25))).toBe(at(17, 50, 28).toString())
+    expect(next(at(18, 0), undefined, at(18, 25).getTime())).toBe(at(18, 25).toString())
+    expect(nextRun({ ...rule, enabled: false }, at(9, 0), undefined)).toBeNull()
+    expect(nextRun({ ...rule, days: [] }, at(9, 0), undefined)).toBeNull()
+    expect(next(at(18, 30), undefined, undefined, { ...rule, days: [2] })).toBe(at(17, 50, 29).toString())
+    expect([0, 59e3, 59 * 6e4, 60 * 6e4, 130 * 6e4, 30 * 36e5].map(countdown)).toEqual(['now', 'in 1 min', 'in 59 min', 'in 1 h', 'in 2 h 10 min', 'in 1 day'])
+  })
+  it('honours a snooze past the window but not into tomorrow', () => {
+    expect(isDue(rule, at(18, 30), undefined, at(18, 25).getTime())).toBe(true)
+    expect(isDue(rule, at(18, 0), undefined, at(18, 25).getTime())).toBe(false)
+    expect(isDue(rule, at(9, 0, 23), undefined, at(18, 25).getTime())).toBe(false)
+  })
+})
+
+describe('radar', () => {
+  const pr = (p: Partial<RadarPr> = {}): RadarPr => ({ id: 1, title: 't', repo: 'r', author: 'a', created: '', target: 'main', url: '', draft: false, conflicts: false, required: false, approvals: 0, changesFrom: [], comments: 0, ai: 0, build: 'none', ...p })
+  const radar = (p: Partial<Radar> = {}): Radar => ({ updated: 1, loading: false, review: [], mine: [], builds: [], ...p })
+  const b = (id: number, def: number, result?: string) => ({ id, status: result ? 'completed' : 'inProgress', result, sourceBranch: 'x', definition: { id: def, name: 'd' } })
+  it('judges a build by the newest run of each pipeline', () => {
+    expect(buildState([b(3, 1, 'succeeded'), b(2, 1, 'failed')])).toBe('passed')
+    expect(buildState([b(3, 1, 'succeeded'), b(2, 2, 'failed')])).toBe('failed')
+    expect(buildState([b(4, 1, 'canceled'), b(3, 1, 'failed')])).toBe('failed')
+    expect(buildState([b(4, 1), b(3, 1, 'failed')])).toBe('running')
+    expect(buildState([])).toBe('none')
+  })
+  it('puts the worst problem first', () => {
+    expect(nextStep(pr({ conflicts: true, build: 'failed', approvals: 2 })).text).toBe('Fix merge conflicts')
+    expect(nextStep(pr({ approvals: 2, comments: 1 })).text).toBe('1 open comment')
+    expect(nextStep(pr({ approvals: 1 })).tone).toBe('ok')
+  })
+  it('alerts once, stays silent on the first look, and survives a failed build check', () => {
+    const one = fresh(radar({ review: [pr()], mine: [pr({ id: 2, build: 'failed' })] }), undefined)
+    expect(one.alerts).toEqual([])
+    expect(fresh(radar({ review: [pr()], mine: [pr({ id: 2, build: 'failed' })] }), one.seen).alerts).toEqual([])
+    const down = fresh(radar({ review: [pr(), pr({ id: 3 })], buildError: 'x' }), one.seen)
+    expect(down.alerts.map((a) => a.key)).toEqual(['pr:review:3'])
+    expect(fresh(radar({ review: [pr()], mine: [pr({ id: 2, build: 'failed' })] }), down.seen).alerts).toEqual([])
+    const cleared = fresh(radar(), one.seen)
+    expect(fresh(radar({ review: [pr()] }), cleared.seen).alerts).toHaveLength(1)
+  })
+})
+
+describe('updates', () => {
+  it('offers only a higher version', () => {
+    expect([newer('0.5.1', '0.5.0'), newer('0.10.0', '0.9.9'), newer('1.0.0', '0.9.9')]).toEqual([true, true, true])
+    expect([newer('0.5.0', '0.5.0'), newer('0.4.9', '0.5.0'), newer('latest', '0.5.0'), newer('0.6', '0.5.0')]).toEqual([false, false, false, false])
+  })
+  it('refuses a damaged or unsafe latest.json', () => {
+    const good = { version: '0.5.1', file: 'Zen Strike Setup 0.5.1.exe', sha512: 'A'.repeat(128), notes: 'x' }
+    expect(parseRelease(JSON.stringify(good)).sha512).toBe('a'.repeat(128))
+    for (const bad of [{ file: '..\\evil.exe' }, { file: 'C:\\evil.exe' }, { file: 'run.bat' }, { sha512: '' }, { version: 'x' }]) expect(() => parseRelease(JSON.stringify({ ...good, ...bad }))).toThrow()
+    for (const text of ['', 'null', '{']) expect(() => parseRelease(text)).toThrow()
+  })
+})
+
+describe('typed times', () => {
+  it.each([['5:50 pm', '17:50'], ['5:50\u202fPM', '17:50'], ['5pm', '17:00'], ['12am', '00:00'], ['12:05 p.m.', '12:05'], ['1750', '17:50'], ['530', '05:30'], ['9', '09:00']])('%s', (a, b) => expect(parseTime(a)).toBe(b))
+  it.each(['', '25:00', '13pm', '5:75', 'soon', '0am'])('refuses %s', (a) => expect(parseTime(a)).toBeNull())
+})
+describe('logged tasks', () => {
+  const t = { id: 1, rev: 3, url: '', rich: false, parent: null, title: 'Attended x', hours: 1, description: 'a', group: 'Meetings', category: 'Collaboration' }
+  it('keeps only real changes', () => expect(cleanEdit(t, { hours: 0.5, title: ' Attended x ', group: 'Nonsense' })).toEqual({ rev: 3, hours: 0.5 }))
+  it.each([{ hours: 0.3 }, { hours: -1 }, { hours: 25 }, { title: ' ' }, {}])('refuses %o', (e) => expect(cleanEdit(t, e)).toBeNull())
+  it('never flattens a formatted description', () => expect(cleanEdit({ ...t, rich: true }, { description: 'b' })).toBeNull())
+  it('reads descriptions', () => {
+    expect(plainText('<p>a &lt;b&gt;<br>c &amp;lt;</p>')).toEqual({ text: 'a <b>\nc &lt;', rich: false })
+    expect(plainText('<ul><li>x</li></ul>').rich).toBe(true)
+  })
+})

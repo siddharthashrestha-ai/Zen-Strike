@@ -1,0 +1,85 @@
+{
+  "name": "zen-strike",
+  "productName": "Zen Strike",
+  "version": "0.7.1",
+  "updateUrl": "https://github.com/siddharthashrestha-ai/Zen-Strike/releases",
+  "description": "Calm mind, one strike. A desktop command centre for developers.",
+  "author": "Zen Strike",
+  "private": true,
+  "repository": "github:siddharthashrestha-ai/Zen-Strike",
+  "engines": {
+    "node": ">=22"
+  },
+  "main": "out/main/index.js",
+  "scripts": {
+    "dev": "electron-vite dev",
+    "build": "electron-vite build",
+    "typecheck": "tsc --noEmit",
+    "test": "vitest run",
+    "start": "electron-vite preview",
+    "e2e": "node test/e2e/json.mjs && node test/e2e/auto.mjs && node test/e2e/launch.mjs && node test/e2e/radar.mjs && node test/e2e/setup.mjs && node test/e2e/hotkeys.mjs",
+    "e2e:claude": "node test/e2e/daily.mjs && node test/e2e/popup.mjs && node test/e2e/fix.mjs && node test/e2e/fix.mjs local",
+    "e2e:update": "node test/e2e/update.mjs",
+    "release": "node scripts/release.mjs",
+    "dist": "electron-vite build && electron-builder --win --publish never"
+  },
+  "build": {
+    "appId": "com.zenstrike.app",
+    "productName": "Zen Strike",
+    "directories": {
+      "output": "release",
+      "buildResources": "build"
+    },
+    "files": [
+      "out/**/*",
+      "package.json"
+    ],
+    "extraResources": [
+      {
+        "from": "build/icon.ico",
+        "to": "icon.ico"
+      },
+      {
+        "from": "build/capture.ps1",
+        "to": "capture.ps1"
+      }
+    ],
+    "win": {
+      "target": [
+        "nsis"
+      ],
+      "icon": "build/icon.ico"
+    },
+    "nsis": {
+      "artifactName": "Zen-Strike-Setup.${ext}",
+      "oneClick": false,
+      "perMachine": false,
+      "allowToChangeInstallationDirectory": true,
+      "createDesktopShortcut": true,
+      "shortcutName": "Zen Strike"
+    }
+  },
+  "devDependencies": {
+    "@codemirror/commands": "^6.11.2",
+    "@codemirror/lang-json": "^6.0.2",
+    "@codemirror/language": "^6.13.1",
+    "@codemirror/state": "^6.7.6",
+    "@codemirror/view": "^6.44.4",
+    "@lezer/highlight": "^1.2.5",
+    "@types/node": "^26.6.12",
+    "@types/react": "^19.3.4",
+    "@types/react-dom": "^19.3.0",
+    "@vitejs/plugin-react": "^6.3.1",
+    "codemirror": "^6.0.2",
+    "electron": "^45.8.2",
+    "electron-builder": "^26.18.0",
+    "electron-vite": "^6.0.0",
+    "lucide-react": "^1.95.0",
+    "playwright-core": "^1.66.1",
+    "react": "^19.3.1",
+    "react-dom": "^19.3.1",
+    "typescript": "^7.1.2",
+    "vite": "^8.4.5",
+    "vitest": "^5.1.2"
+  }
+}
