@@ -6,7 +6,7 @@ import { join } from 'node:path'
 import type { After, HotkeyStatus, JsonHandoff, LaunchStep, PlanTask, Settings, Todo } from '../shared/types'
 import { dayKey, minutesOf, openDays } from '../shared/schedule'
 import * as brain from './brain'
-import { findClaude } from './claude'
+import { findClaude, testClaude } from './claude'
 import type { Daily } from './daily'
 import type { Fixer } from './fixer'
 import type { RadarWatch } from './radar'
@@ -62,7 +62,7 @@ export function createApi(h: Host) {
     justUpdated: () => { const x = updated; updated = false; return x },
     savePat: (pat: string) => { setPat(pat.trim()); h.radar.reset() },
     testDevOps: async () => h.daily.ado().me(),
-    testClaude: () => findClaude(),
+    testClaude: () => testClaude(),
     legacy: () => legacyStatus(),
     importLegacy: () => { importLegacy(); h.radar.reset(); h.applySettings() },
     disableLegacy: () => disableLegacy(),
@@ -167,6 +167,7 @@ export function createApi(h: Host) {
     paste: () => clipboard.readText(),
     pickFolder: async () => (await dialog.showOpenDialog(h.main()!, { properties: ['openDirectory'] })).filePaths[0] ?? null,
     pickFile: async () => (await dialog.showOpenDialog(h.main()!, { properties: ['openFile'] })).filePaths[0] ?? null,
+    pickProgram: async () => (await dialog.showOpenDialog(h.main()!, { properties: ['openFile'], filters: [{ name: 'Program', extensions: ['exe'] }] })).filePaths[0] ?? null,
     show: (page?: string) => { h.closePopups(); h.show(page) },
     closePopup: () => h.closePopups()
   }

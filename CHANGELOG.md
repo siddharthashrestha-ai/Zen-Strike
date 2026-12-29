@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.8.2
+- Fixed "Claude could not start: spawn ... ENOENT". When the path in Settings is a folder or is wrong, Zen Strike now finds Claude by itself.
+- Claude is also found when it was installed with npm.
+- Settings has a Browse button for claude.exe, and Check Claude makes sure it really is Claude Code.
+
 ## 0.8.1
 - A run time that is still ahead now runs today, also when you already logged today. Before, it jumped to tomorrow.
 - The evening run no longer stops silently on a day that already has tasks. It drafts only what is missing.

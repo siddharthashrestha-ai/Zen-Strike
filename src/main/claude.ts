@@ -1,24 +1,27 @@
 import { spawn, execFile } from 'node:child_process'
-import { existsSync } from 'node:fs'
 import { homedir } from 'node:os'
 import { join } from 'node:path'
 import { app } from 'electron'
+import { claudeAt } from './exe'
 import { getSettings } from './store'
 
 const where = (name: string) => new Promise<string[]>((ok) =>
   execFile('where.exe', [name], { windowsHide: true }, (_e, out) => ok(String(out ?? '').split(/\r?\n/).filter(Boolean))))
 
+/** The path from Settings when it leads to a program, otherwise wherever Claude Code is installed. */
 export async function findClaude(): Promise<string> {
   const chosen = getSettings().claudePath
-  if (chosen) {
-    if (!existsSync(chosen)) throw new Error(`Claude was not found at ${chosen}. Fix the path in Settings.`)
-    return chosen
-  }
-  const native = join(homedir(), '.local', 'bin', 'claude.exe')
-  if (existsSync(native)) return native
-  const exe = (await where('claude')).find((p) => p.toLowerCase().endsWith('.exe'))
-  if (exe) return exe
-  throw new Error('Claude Code was not found. Install it, or set the path to claude.exe in Settings.')
+  const found = claudeAt(chosen) ?? claudeAt(join(homedir(), '.local', 'bin')) ?? (await where('claude')).map(claudeAt).find((p) => p !== null)
+  if (found) return found
+  throw new Error(`Claude Code was not found on this computer. Open Home to install it${chosen ? ', or fix the path to claude.exe in Settings' : ''}.`)
+}
+
+/** For the Check button: the program must answer as Claude Code, not only exist. */
+export async function testClaude(): Promise<string> {
+  const exe = await findClaude()
+  const out = await new Promise<string>((ok) => execFile(exe, ['--version'], { windowsHide: true, timeout: 20_000 }, (_e, o) => ok(String(o ?? ''))))
+  if (!/claude code/i.test(out)) throw new Error(`${exe} is not Claude Code. Clear the path in Settings and Zen Strike will look for it.`)
+  return exe
 }
 
 /**

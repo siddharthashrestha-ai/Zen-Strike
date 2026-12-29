@@ -97,7 +97,7 @@ export function SettingsPage() {
 
       <section><h2>Claude</h2><p className="muted">Uses your own Claude Code login. Today's work text is sent to Claude when you draft or chat.</p>
         <div className="form2"><Field label="Model"><select value={f.model} onChange={(e) => save({ ...f, model: e.target.value as Settings['model'] })}><option value="haiku">Haiku, fastest</option><option value="sonnet">Sonnet, balanced</option><option value="opus">Opus, most capable</option></select></Field>
-          <Field label="Path to claude.exe"><input className="mono" value={f.claudePath} placeholder="Found automatically" onChange={(e) => setF({ ...f, claudePath: e.target.value })} onBlur={() => save(f)} /></Field></div>
+          <Field label="Path to claude.exe (optional)" hint="Leave this empty. Zen Strike finds Claude by itself."><div className="row"><input className="grow mono" value={f.claudePath} placeholder="Found automatically" onChange={(e) => setF({ ...f, claudePath: e.target.value })} onBlur={() => save(f)} /><button className="btn" onClick={async () => { const p = await api.pickProgram(); if (p) save({ ...f, claudePath: p }) }}>Browse</button></div></Field></div>
         <Act run={async () => toast(`Found ${await api.testClaude()}`)}>Check Claude</Act>
       </section>
 
