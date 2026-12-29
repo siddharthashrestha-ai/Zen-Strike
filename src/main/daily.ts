@@ -1,6 +1,6 @@
 import { net } from 'electron'
 import type { After, ChatTurn, DailyState, DaySummary, LoggedTask, PlanTask } from '../shared/types'
-import { DAYS_BACK, dayKey, dayName, isDue, nextRun, openDays } from '../shared/schedule'
+import { DAYS_BACK, dayKey, dayName, isDue, nextRun, openDays, handledAfter } from '../shared/schedule'
 import { CATEGORIES, cleanEdit, GROUPS, planErrors, storyIds, total } from '../shared/tasks'
 import { Ado, StaleError, hoursOf, titleOf, typeOf } from './ado'
 import { askClaude } from './claude'
@@ -156,23 +156,25 @@ export class Daily {
 
   tick(now = new Date()) {
     if (this.busy || !isDue(getSettings().daily, now, this.s.handledDay, this.s.snoozeUntil)) return
-    const again = this.s.snoozeUntil !== undefined
+    const again = this.s.snoozeUntil !== undefined, after = this.get().after
+    // A new draft would drop changes that are not saved yet, so wait for them.
+    if (after && (Object.keys(after.edits).length || after.adds.length)) return
     this.s.handledDay = dayKey(now)
     this.s.snoozeUntil = undefined
     const st = this.get()
     this.write()
-    if (st.phase === 'done') return
     if (again && st.phase === 'ready') return this.onReady()
     void this.draft().finally(() => this.onReady())
   }
 
   next(): number | null { return nextRun(getSettings().daily, new Date(), this.s.handledDay, this.s.snoozeUntil)?.getTime() ?? null }
 
-  /** A new time or day means the developer wants it to run then, even if today's card was already shown. */
-  rearm() {
-    if (this.get().phase !== 'done') this.s.handledDay = undefined
+  /** The developer changed the schedule, so today may be due again. */
+  rearm(change: 'time' | 'on' | 'days') {
+    this.s.handledDay = handledAfter(change, getSettings().daily.time, new Date(), this.s.handledDay, this.get().phase === 'done')
     this.s.snoozeUntil = undefined
     this.write()
+    this.onChange()
   }
 
   /** Hours of the developer's own tasks in DevOps, by the day they were created, since Monday. */

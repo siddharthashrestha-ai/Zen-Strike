@@ -51,7 +51,8 @@ export function createApi(h: Host) {
       setSettings(s)
       if (old.url !== s.daily.url || old.project !== s.daily.project) h.radar.reset()
       const d = s.daily
-      if (old.time !== d.time || old.enabled !== d.enabled || old.days.join() !== d.days.join()) h.daily.rearm()
+      const change = old.time !== d.time ? 'time' : old.enabled !== d.enabled ? 'on' : old.days.join() !== d.days.join() ? 'days' : null
+      if (change) h.daily.rearm(change)
       h.applySettings()
     },
     update: () => h.updater.state,
@@ -116,6 +117,8 @@ export function createApi(h: Host) {
 
     /** Every day-based call takes the day last. Without one it means today. */
     daily: (day?: string) => h.daily.get(day),
+    /** The same time was set again, so it should run at that time today if it is still ahead. */
+    dailyRearm: () => h.daily.rearm('time'),
     dailyRecent: () => h.daily.recent(),
     dailyOpen: (day?: string) => h.daily.openLogged(day),
     dailyNext: () => h.daily.next(),

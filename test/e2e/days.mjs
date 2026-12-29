@@ -17,7 +17,7 @@ hide(4); await p.reload(); await p.getByText('Nothing is logged for yesterday').
 await p.getByRole('button', { name: 'Log yesterday' }).click()
 const seg = p.locator('.dayswitch'), tab = async (n) => { if (n < 2) return seg.locator(':scope > button').nth(n).click(); await seg.getByRole('button', { name: /^Earlier days/ }).click(); if (n === 2) await a.shot('older-days'); await p.locator('.daymenu button').nth(n - 2).click() }, info = async (n) => (n < 2 ? seg.locator(':scope > button').nth(n).getAttribute('title') : p.locator('.daymenu small').nth(n - 2).textContent())
 await p.getByText('Yesterday is logged').waitFor(); check(await seg.locator(':scope > [aria-pressed=true]').innerText() === 'Yesterday', 'Home opens yesterday'); await tab(0)
-check(await p.locator('.daymenu button').count() === 2 && await p.getByText('3 days').count() === 0, 'only today and yesterday are on show')
+await p.getByText('Log today in one press').waitFor(); check(await p.locator('.daymenu button').count() === 2 && await p.getByText('3 days').count() === 0, 'only today and yesterday are on show')
 await tab(1); await p.getByText('Yesterday is logged').waitFor(); await p.getByLabel('Title').nth(1).waitFor()
 check(await p.getByLabel('Title').count() === 2 && await info(1) === '7.5 h logged', "yesterday shows yesterday's tasks, also when they were logged elsewhere")
 await p.getByLabel('Less time').first().click(); await p.getByRole('button', { name: 'Save to DevOps' }).click(); await p.locator('.savebar').waitFor({ state: 'detached' })

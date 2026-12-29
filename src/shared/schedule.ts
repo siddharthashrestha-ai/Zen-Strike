@@ -41,6 +41,17 @@ export function isDue(rule: Rule, now: Date, handledDay: string | undefined, sno
   return at >= start && at <= start + rule.windowMinutes
 }
 
+/**
+ * The handled day after the schedule was changed. A time that is still ahead runs today, also when today
+ * was already logged. A chosen time that has passed waits for the next day.
+ */
+export function handledAfter(change: 'time' | 'on' | 'days', time: string, now: Date, handledDay: string | undefined, logged: boolean): string | undefined {
+  const ahead = (minutesOf(time) ?? -1) >= now.getHours() * 60 + now.getMinutes()
+  if (change === 'time') return ahead ? undefined : dayKey(now)
+  if (change === 'on' && ahead) return undefined
+  return logged ? handledDay : undefined
+}
+
 /** When the automation runs next. A time at or before now means it is due this moment. Null when it is off. */
 export function nextRun(rule: Rule, now: Date, handledDay: string | undefined, snoozeUntil?: number): Date | null {
   const start = minutesOf(rule.time)

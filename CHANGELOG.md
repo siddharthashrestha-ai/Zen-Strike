@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.8.1
+- A run time that is still ahead now runs today, also when you already logged today. Before, it jumped to tomorrow.
+- The evening run no longer stops silently on a day that already has tasks. It drafts only what is missing.
+- A run time that has already passed starts on the next day.
+
 ## 0.8.0
 - Log or change yesterday's tasks. Choose the day at the top of the Daily log.
 - Home tells you when nothing was logged yesterday.

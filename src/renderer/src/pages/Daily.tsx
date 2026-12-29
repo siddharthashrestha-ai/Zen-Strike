@@ -42,7 +42,7 @@ function Console({ cfg, packaged, ready, next, working, run, children }: { run: 
       </div>
       {ready && <div className="set">
         {children}
-        <TimePicker label="Run time" value={d.time} onChange={(time) => change({ time })}><small>Days it runs</small><div className="weekdays" role="group" aria-label="Days it runs">{[1, 2, 3, 4, 5, 6, 0].map((i) => <button key={i} aria-label={DAYS[i]} title={DAYS[i]} aria-pressed={d.days.includes(i)} onClick={() => change({ days: d.days.includes(i) ? d.days.filter((x) => x !== i) : [...d.days, i] })}>{DAYS[i].slice(0, 2)}</button>)}</div></TimePicker>
+        <TimePicker label="Run time" value={d.time} onChange={(time) => time === d.time ? void api.dailyRearm().catch((e) => setErr(e.message)) : change({ time })}><small>Days it runs</small><div className="weekdays" role="group" aria-label="Days it runs">{[1, 2, 3, 4, 5, 6, 0].map((i) => <button key={i} aria-label={DAYS[i]} title={DAYS[i]} aria-pressed={d.days.includes(i)} onClick={() => change({ days: d.days.includes(i) ? d.days.filter((x) => x !== i) : [...d.days, i] })}>{DAYS[i].slice(0, 2)}</button>)}</div></TimePicker>
         {run}
       </div>}
     </div>

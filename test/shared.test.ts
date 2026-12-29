@@ -3,7 +3,7 @@ import { describe, expect, it } from 'vitest'
 import { escapeText, expandNested, parse, print, sortKeys, unescapeText, childPath, JsonError } from '../src/shared/json'
 import { cleanEdit, collectionUrl, plainText, planErrors, planWarnings, storyIds } from '../src/shared/tasks'
 import { buildState, fresh, nextStep, type Radar, type RadarPr } from '../src/shared/radar'
-import { countdown, dayName, isDue, openDays, nextRun, parseTime } from '../src/shared/schedule'
+import { countdown, dayName, handledAfter, isDue, openDays, nextRun, parseTime } from '../src/shared/schedule'
 
 const fmt = (s: string, i: 0 | 2 = 0) => print(parse(s).root, i)
 
@@ -168,4 +168,14 @@ describe('open days', () => {
   it('goes back three days, also over a new year', () => expect(openDays(new Date(2027, 0, 2, 0, 5))).toEqual(['2027-01-02', '2027-01-01', '2026-12-31', '2026-12-30']))
   it('reaches Friday on a Monday', () => expect(dayName('2026-12-25', new Date(2026, 11, 28))).toBe('Friday'))
   it('names the days', () => expect(['2026-12-29', '2026-12-28', '2026-12-27'].map((d) => dayName(d, new Date(2026, 11, 29)))).toEqual(['Today', 'Yesterday', 'Sunday']))
+})
+
+describe('changing the schedule', () => {
+  const now = new Date(2026, 11, 29, 13, 38), today = '2026-12-29'
+  const rule = (time: string) => ({ enabled: true, time, windowMinutes: 20, days: [1, 2, 3, 4, 5] })
+  const next = (time: string, logged: boolean) => nextRun(rule(time), now, handledAfter('time', time, now, today, logged))?.getDate()
+  it('runs today when the time is ahead, also when today is logged', () => expect([next('13:40', true), next('13:38', true), next('13:40', false)]).toEqual([29, 29, 29]))
+  it('waits for tomorrow when the time has passed', () => expect([next('13:30', true), next('13:30', false)]).toEqual([30, 30]))
+  it('switching it on respects a time ahead', () => expect([handledAfter('on', '17:40', now, today, true), handledAfter('on', '13:30', now, today, true)]).toEqual([undefined, today]))
+  it('changing the days does not repeat a logged day', () => expect([handledAfter('days', '17:40', now, today, true), handledAfter('days', '17:40', now, today, false)]).toEqual([today, undefined]))
 })
