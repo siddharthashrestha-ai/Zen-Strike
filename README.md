@@ -36,7 +36,7 @@ DevOps always shows the real creation date of a task, so a task you log late say
 
 ### Quick notes
 
-Press `Ctrl+Alt+P` in any app, write what happened, press Enter. Claude uses it in the next draft.
+Press `Ctrl+Alt+P` in any app, write what happened, press Enter. Claude uses it in the next draft. Add a story or bug number, such as "meeting with Sam on user story 41001", and the task goes under it.
 
 ![The quick note box](docs/screenshots/quick-note.png)
 

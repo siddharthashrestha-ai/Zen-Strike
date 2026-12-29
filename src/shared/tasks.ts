@@ -55,9 +55,13 @@ export function plainText(html: string): { text: string; rich: boolean } {
   return { text: text.replace(/\n{3,}/g, '\n\n').trim(), rich }
 }
 
-const STORY = /\b(?:US|WI|user\s*story|userstory|story|bug|work\s*item|PBI)\s*[#:-]?\s*(\d{5,6})\b/gi
+const STORY = /\b(?:US|WI|user\s*story|userstory|story|bug|work\s*item|PBI)s?\s*(?:(?:id|no|num|number)\b\.?)?\s*(?:is\b)?\s*[#:(-]*\s*(\d{4,7})\b/gi
 export function storyIds(text: string): number[] {
   return [...new Set([...text.matchAll(STORY)].map((m) => Number(m[1])))]
+}
+/** Notes are short and written on purpose, so a loose number there may be a work item too. DevOps decides. */
+export function noteIds(text: string): number[] {
+  return [...new Set([...storyIds(text), ...[...text.matchAll(/(?<![\w.,-])#?(\d{5,7})(?![\w-]|[.,]\d)/g)].map((m) => Number(m[1]))])]
 }
 
 /** https://host/Collection[/Project/...] -> https://host/Collection */

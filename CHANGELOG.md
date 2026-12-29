@@ -1,5 +1,8 @@
 # Changelog
 
+## 0.8.3
+- A note that names a user story or bug, such as "meeting with Sam on user story id 41001", now puts its task under that story. Any wording works, also only the number.
+
 ## 0.8.2
 - Fixed "Claude could not start: spawn ... ENOENT". When the path in Settings is a folder or is wrong, Zen Strike now finds Claude by itself.
 - Claude is also found when it was installed with npm.

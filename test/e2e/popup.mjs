@@ -23,6 +23,7 @@ write(join(box.data, 'launch.json'), JSON.stringify([{ id: 'x', kind: 'command',
 a = await launch(box, {}, ['--boot'])
 const opened = Date.now(); a.page.on('crash', () => console.log('page crashed')); a.page.on('close', () => console.log(`     card closed after ${Date.now() - opened} ms`))
 await a.page.getByText(/Starting your workspace in/).waitFor(); await a.shot('popup-boot')
-await a.page.getByRole('button', { name: 'Start now' }).click(); await new Promise((r) => setTimeout(r, 1200))
-check(readFileSync(join(box.ws, 'ran.txt'), 'utf8').trim() === 'hi', 'start-up countdown runs the steps')
+await a.page.getByRole('button', { name: 'Start now' }).click(); const ran = () => { try { return readFileSync(join(box.ws, 'ran.txt'), 'utf8').trim() } catch { return '' } }
+for (let i = 0; i < 100 && !ran(); i++) await new Promise((r) => setTimeout(r, 100))
+check(ran() === 'hi', 'start-up countdown runs the steps')
 await a.app.close(); ado.close()

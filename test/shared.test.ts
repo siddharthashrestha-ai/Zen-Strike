@@ -1,7 +1,7 @@
 import { newer, parseRelease } from '../src/shared/update'
 import { describe, expect, it } from 'vitest'
 import { escapeText, expandNested, parse, print, sortKeys, unescapeText, childPath, JsonError } from '../src/shared/json'
-import { cleanEdit, collectionUrl, plainText, planErrors, planWarnings, storyIds } from '../src/shared/tasks'
+import { cleanEdit, collectionUrl, plainText, planErrors, planWarnings, noteIds, storyIds } from '../src/shared/tasks'
 import { buildState, fresh, nextStep, type Radar, type RadarPr } from '../src/shared/radar'
 import { countdown, dayName, handledAfter, isDue, openDays, nextRun, parseTime } from '../src/shared/schedule'
 
@@ -178,4 +178,12 @@ describe('changing the schedule', () => {
   it('waits for tomorrow when the time has passed', () => expect([next('13:30', true), next('13:30', false)]).toEqual([30, 30]))
   it('switching it on respects a time ahead', () => expect([handledAfter('on', '17:40', now, today, true), handledAfter('on', '13:30', now, today, true)]).toEqual([undefined, today]))
   it('changing the days does not repeat a logged day', () => expect([handledAfter('days', '17:40', now, today, true), handledAfter('days', '17:40', now, today, false)]).toEqual([today, undefined]))
+})
+
+describe('story numbers', () => {
+  it('are read in any wording', () => {
+    for (const t of ['user story id 78938', 'user story id: 78938', 'User Story ID #78938', 'story no. 78938', 'story number 78938', 'US-78938', 'US78938', 'userstory 78938', 'bug id 78938', 'story id is 78938', 'story (78938)', 'work item 78938']) expect([t, storyIds(t)]).toEqual([t, [78938]])
+  })
+  it('may stand alone in a note only', () => expect([noteIds('call about 78938, then #41001.'), storyIds('call about 78938')]).toEqual([[78938, 41001], []]))
+  it('leaves other numbers alone', () => expect(noteIds('paid 12,500.75 at 10:30 on 2026-12-29, build 1.2.34567, 30 minutes')).toEqual([]))
 })
