@@ -17,7 +17,7 @@
     "typecheck": "tsc --noEmit",
     "test": "vitest run",
     "start": "electron-vite preview",
-    "e2e": "node test/e2e/json.mjs && node test/e2e/auto.mjs && node test/e2e/launch.mjs && node test/e2e/radar.mjs && node test/e2e/setup.mjs && node test/e2e/hotkeys.mjs",
+    "e2e": "node test/e2e/json.mjs && node test/e2e/auto.mjs && node test/e2e/keep.mjs && node test/e2e/launch.mjs && node test/e2e/radar.mjs && node test/e2e/setup.mjs && node test/e2e/hotkeys.mjs",
     "e2e:claude": "node test/e2e/daily.mjs && node test/e2e/days.mjs && node test/e2e/schedule.mjs && node test/e2e/notes.mjs && node test/e2e/popup.mjs && node test/e2e/fix.mjs && node test/e2e/fix.mjs local",
     "e2e:update": "node test/e2e/update.mjs",
     "release": "node scripts/release.mjs",

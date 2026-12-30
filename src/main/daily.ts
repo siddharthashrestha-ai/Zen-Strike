@@ -163,7 +163,8 @@ export class Daily {
     this.s.snoozeUntil = undefined
     const st = this.get()
     this.write()
-    if (again && st.phase === 'ready') return this.onReady()
+    // A draft that is not logged yet may hold the developer's own edits, so it is shown again and never replaced.
+    if (st.phase === 'ready' && (again || st.plan.length || st.chat.some((c) => c.role === 'user'))) return this.onReady()
     void this.draft().finally(() => this.onReady())
   }
 

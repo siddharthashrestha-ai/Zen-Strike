@@ -64,8 +64,13 @@ export function noteIds(text: string): number[] {
   return [...new Set([...storyIds(text), ...[...text.matchAll(/(?<![\w.,-])#?(\d{5,7})(?![\w-]|[.,]\d)/g)].map((m) => Number(m[1]))])]
 }
 
-/** https://host/Collection[/Project/...] -> https://host/Collection */
+/**
+ * https://host/Collection[/Project/...] -> https://host/Collection
+ * Older servers put /tfs before the collection, and on visualstudio.com the host itself is the collection.
+ */
 export function collectionUrl(url: string): string {
   const u = url.trim().replace(/\/+$/, '')
-  return /^(https?:\/\/[^/]+\/[^/]+)/.exec(u)?.[1] ?? u
+  const old = /^(https?:\/\/[^/]+\.visualstudio\.com)(\/DefaultCollection(?=\/|$))?/i.exec(u)
+  if (old) return old[0]
+  return /^(https?:\/\/[^/]+\/(?:tfs\/)?[^/]+)/i.exec(u)?.[1] ?? u
 }
