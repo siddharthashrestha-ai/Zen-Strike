@@ -56,8 +56,10 @@ export function plainText(html: string): { text: string; rich: boolean } {
 }
 
 const STORY = /\b(?:US|WI|user\s*story|userstory|story|bug|work\s*item|PBI)s?\s*(?:(?:id|no|num|number)\b\.?)?\s*(?:is\b)?\s*[#:(-]*\s*(\d{4,7})\b/gi
+/** The address of a work item in the browser. */
+const LINK = /\/_workitems\/(?:edit\/|\?id=)(\d+)/gi
 export function storyIds(text: string): number[] {
-  return [...new Set([...text.matchAll(STORY)].map((m) => Number(m[1])))]
+  return [...new Set([...text.matchAll(STORY), ...text.matchAll(LINK)].map((m) => Number(m[1])))]
 }
 /** Notes are short and written on purpose, so a loose number there may be a work item too. DevOps decides. */
 export function noteIds(text: string): number[] {

@@ -26,7 +26,7 @@ function whenText(next: number, now: number) {
 }
 
 /** On or off, when it runs next, and the controls that change both. */
-function Console({ cfg, packaged, ready, next, working, run, children }: { run: ReactNode; children: ReactNode; cfg: Settings; packaged: boolean; ready: boolean; next: number | null; working: boolean }) {
+function Console({ cfg, packaged, calendar, ready, next, working, run, children }: { run: ReactNode; children: ReactNode; cfg: Settings; packaged: boolean; calendar: boolean; ready: boolean; next: number | null; working: boolean }) {
   const now = useNow(), d = cfg.daily, on = ready && d.enabled
   const save = (p: Partial<Settings['daily']>) => api.saveSettings({ ...cfg, daily: { ...d, ...p } })
   const [err, setErr] = useState('')
@@ -43,6 +43,7 @@ function Console({ cfg, packaged, ready, next, working, run, children }: { run: 
       {ready && <div className="set">
         {children}
         <TimePicker label="Run time" value={d.time} onChange={(time) => time === d.time ? void api.dailyRearm().catch((e) => setErr(e.message)) : change({ time })}><small>Days it runs</small><div className="weekdays" role="group" aria-label="Days it runs">{[1, 2, 3, 4, 5, 6, 0].map((i) => <button key={i} aria-label={DAYS[i]} title={DAYS[i]} aria-pressed={d.days.includes(i)} onClick={() => change({ days: d.days.includes(i) ? d.days.filter((x) => x !== i) : [...d.days, i] })}>{DAYS[i].slice(0, 2)}</button>)}</div></TimePicker>
+        {calendar && <label className="inline" title="Draft a task for each finished meeting in your calendar"><input type="checkbox" checked={d.useMeetings} disabled={working} onChange={(e) => change({ useMeetings: e.target.checked })} />Include meetings</label>}
         {run}
       </div>}
     </div>
@@ -66,7 +67,7 @@ function DaySwitch({ day, pick, s, runs }: { day: string; pick: (d: string) => v
 function Flow({ s }: { s: DailyState }) {
   const at = { idle: -1, gathering: 0, drafting: 1, ready: 2, creating: 3, done: 4, error: s.sources.prompts + s.sources.commits + s.sources.worklog ? 1 : 0 }[s.phase]
   const steps: [string, typeof Check, string][] = [
-    ['Collect', FileSearch, at === 0 && s.phase !== 'error' ? 'Reading chats, commits and DevOps' : at > 0 ? `${count(s.sources.prompts, 'chat message')}, ${count(s.sources.commits, 'commit')}` : 'Notes, Claude chats, commits, work log'],
+    ['Collect', FileSearch, at === 0 && s.phase !== 'error' ? 'Reading chats, commits and DevOps' : at > 0 ? `${count(s.sources.prompts, 'chat message')}, ${count(s.sources.commits, 'commit')}${s.sources.changed ? `, ${count(s.sources.changed, 'uncommitted file')}` : ''}${s.sources.meetings ? `, ${count(s.sources.meetings, 'meeting')}` : ''}` : 'Notes, Claude chats, commits, work log'],
     ['Draft', PenLine, at === 1 && s.phase !== 'error' ? 'Claude is writing your tasks' : at > 1 ? s.thinking ? 'Claude is updating them' : at === 4 ? 'Tasks written' : `${count(s.plan.length, 'task')}, ${total(s.plan)} h` : 'Claude writes your tasks'],
     ['Approve', UserCheck, at === 2 ? 'Waiting for you' : at > 2 ? 'You said yes' : 'You say yes, or change them'],
     ['Log', Send, at === 3 ? `Creating ${Math.min(s.results.length + 1, s.plan.length)} of ${s.plan.length}` : at === 4 ? `${count(s.logged.length, 'task')} in DevOps` : 'Created and closed in DevOps']]
@@ -279,7 +280,7 @@ function DayView({ day, pick, go }: { day: string; pick: (d: string) => void; go
   const ring = <Enso logged={s.loggedHours} draft={0} day={s.dayHours} size={168} />
   return (
     <div className={`auto ${s.phase === 'done' ? 'finished' : ''}`}>
-      <Console cfg={cfg.settings} packaged={cfg.packaged} ready={ready} next={next} working={working && today}
+      <Console cfg={cfg.settings} packaged={cfg.packaged} calendar={cfg.hasCalendar} ready={ready} next={next} working={working && today}
         run={(!idle || today) && <Act kind={idle ? 'primary' : ''} run={() => api.dailyDraft(day)} disabled={working || s.thinking}><Play size={15} />{idle ? 'Run now' : 'Run again'}</Act>}>
         <DaySwitch day={day} pick={pick} s={s} runs={d.days} /></Console>
       {s.phase !== 'done' && (today || !idle) && <Flow s={s} />}

@@ -6,6 +6,7 @@ import { join } from 'node:path'
 import type { After, HotkeyStatus, JsonHandoff, LaunchStep, PlanTask, Settings, Todo } from '../shared/types'
 import { dayKey, minutesOf, openDays } from '../shared/schedule'
 import * as brain from './brain'
+import { cleanLink, readMeetings } from './calendar'
 import { findClaude, testClaude } from './claude'
 import type { Daily } from './daily'
 import type { Fixer } from './fixer'
@@ -14,7 +15,7 @@ import type { Updater } from './updater'
 import type { Launcher } from './launcher'
 import { disableLegacy, importLegacy, legacyStatus } from './legacy'
 import { checkTools, installTool, signInClaude } from './tools'
-import { getNotes, getSettings, getSteps, getTodos, hasPat, setNotes, setPat, setSettings, setSteps, setTodos } from './store'
+import { getNotes, getSettings, getSteps, getTodos, hasCalendar, hasPat, setCalendar, setNotes, setPat, setSettings, setSteps, setTodos } from './store'
 
 export interface Host {
   daily: Daily
@@ -42,7 +43,7 @@ export function createApi(h: Host) {
   let tools: ReturnType<typeof checkTools> | undefined
   let updated = process.argv.includes('--updated')
   return {
-    getSettings: () => ({ settings: getSettings(), hasPat: hasPat(), hotkeys: h.hotkeys(), version: app.getVersion(), packaged: app.isPackaged }),
+    getSettings: () => ({ settings: getSettings(), hasPat: hasPat(), hasCalendar: hasCalendar(), hotkeys: h.hotkeys(), version: app.getVersion(), packaged: app.isPackaged }),
     saveSettings: (s: Settings) => {
       if (minutesOf(s.daily.time) === null) throw new Error('Use a 24-hour time such as 17:50.')
       if (!(s.daily.dayHours >= 0.5 && s.daily.dayHours <= 24)) throw new Error('Day hours must be between 0.5 and 24.')
@@ -61,6 +62,13 @@ export function createApi(h: Host) {
     /** True once, right after an update brought this version in. */
     justUpdated: () => { const x = updated; updated = false; return x },
     savePat: (pat: string) => { setPat(pat.trim()); h.radar.reset() },
+    /** Saved only when it works. Answers how many meetings the calendar has today, also those still to come. */
+    saveCalendar: async (link: string) => {
+      if (!link.trim()) { setCalendar(''); return 0 }
+      const url = cleanLink(link), found = await readMeetings(dayKey(new Date()), Infinity, url)
+      setCalendar(url)
+      return found.length
+    },
     testDevOps: async () => h.daily.ado().me(),
     testClaude: () => testClaude(),
     legacy: () => legacyStatus(),
