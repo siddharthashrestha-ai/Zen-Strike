@@ -218,7 +218,7 @@ export class Ado {
     return null
   }
 
-  /** Titles in `taken` are already logged for that day and are never created twice. */
+  /** Titles in `taken` are already logged for that day and are never created twice. The same title on another day is new work. */
   async create(plan: PlanTask[], taken: string[], onResult: (r: CreateResult) => void): Promise<void> {
     const recent = await this.myTasksSince(60)
     const done = new Set(taken)
@@ -228,7 +228,6 @@ export class Ado {
       const report = (status: CreateResult['status'], detail: string, id?: number) => onResult({ title: t.title, status, detail, id })
       try {
         let rel: string | null = null, link = 'No parent', parent: WorkItem | null = null, area: string, iteration: string
-        const existing = new Set(done)
         if (t.parent) {
           parent = await this.get(t.parent)
           const type = typeOf(parent)
@@ -236,13 +235,12 @@ export class Ado {
           rel = type === 'Bug' ? RELATED : PARENT
           link = `${type === 'Bug' ? 'Related to' : 'Child of'} ${type} ${t.parent}`
           area = parent.fields['System.AreaPath']; iteration = parent.fields['System.IterationPath']
-          for (const c of await this.childTasks(parent)) existing.add(titleOf(c))
         } else {
           loose ??= await this.looseArea(recent)
           if (!loose) throw new Error('No earlier task without a parent was found to copy the Area and Iteration from. Link this task to a story.')
           ;[area, iteration] = loose
         }
-        if (existing.has(t.title)) { report('skipped', 'A task with this title already exists'); continue }
+        if (done.has(t.title)) { report('skipped', 'A task with this title already exists'); continue }
         const d = t.description.trim()
         const fields: [string, unknown][] = [
           ['System.Title', t.title], ['System.Description', toHtml(d)],

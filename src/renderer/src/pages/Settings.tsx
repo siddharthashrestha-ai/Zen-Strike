@@ -47,6 +47,7 @@ export function SettingsPage() {
   const [old, reloadOld] = useData(api.legacy)
   const [f, setF] = useState<Settings>()
   const [pat, setPat] = useState('')
+  const [link, setLink] = useState('')
   useEffect(() => { if (d) setF(d.settings) }, [d])
   if (!d || !f) return null
   const save = (next: Settings) => { setF(next); api.saveSettings(next).then(reload, (e) => toast(e.message, true)) }
@@ -70,6 +71,13 @@ export function SettingsPage() {
         <Field label="Personal access token" hint={d.hasPat ? 'A token is saved. Enter a new one to replace it.' : 'Scopes: Work Items (Read & write). For the PR Radar, also Build (Read) and Code (Read), or Code (Read & write) to let it update pull request text.'}><div className="row"><input className="grow" type="password" autoComplete="off" value={pat} onChange={(e) => setPat(e.target.value)} />
           <Act disabled={!pat.trim()} done="Token saved." run={async () => { await api.savePat(pat); setPat(''); reload() }}>Save token</Act></div></Field>
         <div className="row"><Act disabled={!d.hasPat} run={async () => toast(`Connected as ${await api.testDevOps()}.`)}>Test connection</Act>{d.hasPat && <Act kind="quiet" done="Token removed." run={async () => { await api.savePat(''); reload() }}>Remove token</Act>}</div>
+      </section>
+
+      <section><h2>Calendar</h2><p className="muted">Drafts a task for each meeting that has ended, so you can review it with the rest. Cancelled, private, all-day and free entries are left out.</p>
+        <Field label="Private calendar link" hint={d.hasCalendar ? 'A link is saved, encrypted for your Windows account. Paste a new one to replace it.' : 'In Outlook on the web: Settings, Calendar, Shared calendars, Publish a calendar. Choose all details and copy the ICS link. Anyone with this link can see that calendar.'}><div className="row"><input className="grow" type="password" autoComplete="off" value={link} onChange={(e) => setLink(e.target.value)} />
+          <Act disabled={!link.trim()} run={async () => { const n = await api.saveCalendar(link); setLink(''); reload(); toast(`Calendar connected. It has ${n} ${n === 1 ? 'meeting' : 'meetings'} today.`) }}>Save link</Act></div></Field>
+        <Check label="Let Claude see my meeting titles" hint="Off: only the total hours go to Claude. Once a meeting is logged in DevOps, its title is treated like any other task." value={f.daily.shareMeetings} onChange={(v) => daySave({ shareMeetings: v })} />
+        {d.hasCalendar && <div className="row"><Act kind="quiet" done="Calendar link removed." run={async () => { await api.saveCalendar(''); reload() }}>Remove link</Act></div>}
       </section>
 
       <section><h2>End-of-day card</h2>

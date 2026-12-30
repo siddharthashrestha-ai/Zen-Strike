@@ -38,7 +38,7 @@ const defaults = (): Settings => ({
   claudePath: '',
   model: 'sonnet',
   shortcuts: { open: 'Ctrl+Alt+Z', format: 'Ctrl+Alt+J', unescape: 'Ctrl+Alt+U', todo: 'Ctrl+Alt+T', note: 'Ctrl+Alt+P' },
-  daily: { enabled: false, time: '17:50', windowMinutes: 20, days: [1, 2, 3, 4, 5], dayHours: 7.5, url: '', project: '', workspace: '' },
+  daily: { enabled: false, time: '17:50', windowMinutes: 20, days: [1, 2, 3, 4, 5], dayHours: 7.5, url: '', project: '', workspace: '', shareMeetings: false, useMeetings: true },
   radar: { enabled: true, notify: true, minutes: 10 },
   updateFolder: ''
 })
@@ -61,16 +61,23 @@ export const setNotes = (n: Note[]) => save('notes.json', n.filter((x) => Date.n
 export const getSteps = () => load<LaunchStep[]>('launch.json', [])
 export const setSteps = (s: LaunchStep[]) => save('launch.json', s)
 
-const PAT = 'devops-token.bin'
-export const hasPat = () => existsSync(dataPath(PAT))
-export function setPat(pat: string) {
-  if (!pat) return rmSync(dataPath(PAT), { force: true })
-  if (!safeStorage.isEncryptionAvailable()) throw new Error('Windows encryption is not available, so the token was not saved.')
-  writeAtomic(dataPath(PAT), safeStorage.encryptString(pat))
-}
-export function readPat(): string {
-  if (!hasPat()) throw new Error('Add your DevOps token in Settings first.')
-  try { return safeStorage.decryptString(readFileSync(dataPath(PAT))) } catch {
-    throw new Error('The saved DevOps token cannot be read on this Windows account. Enter it again in Settings.')
+/** A value that is encrypted for this Windows account. */
+function secret(file: string, name: string) {
+  const has = () => existsSync(dataPath(file))
+  return {
+    has,
+    set(value: string) {
+      if (!value) return rmSync(dataPath(file), { force: true })
+      if (!safeStorage.isEncryptionAvailable()) throw new Error(`Windows encryption is not available, so the ${name} was not saved.`)
+      writeAtomic(dataPath(file), safeStorage.encryptString(value))
+    },
+    read(): string {
+      if (!has()) throw new Error(`Add your ${name} in Settings first.`)
+      try { return safeStorage.decryptString(readFileSync(dataPath(file))) } catch {
+        throw new Error(`The saved ${name} cannot be read on this Windows account. Enter it again in Settings.`)
+      }
+    }
   }
 }
+export const { has: hasPat, set: setPat, read: readPat } = secret('devops-token.bin', 'DevOps token')
+export const { has: hasCalendar, set: setCalendar, read: readCalendar } = secret('calendar-link.bin', 'calendar link')
