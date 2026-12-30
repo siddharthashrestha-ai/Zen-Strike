@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.8.4
+- The JSON page has a new, clean search. Press Ctrl+F or the Search button to open it. It marks every match in the text, shows only the matches in the tree, and counts them, such as "3 of 12".
+- Enter and Shift+Enter move between matches, and Esc closes the search.
+- Match case and replace are in the same place.
+
 ## 0.8.3
 - A note that names a user story or bug, such as "meeting with Sam on user story id 41001", now puts its task under that story. Any wording works, also only the number.
 

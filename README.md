@@ -42,7 +42,7 @@ Press `Ctrl+Alt+P` in any app, write what happened, press Enter. Claude uses it 
 
 ## Format JSON from any app
 
-Select the text, press `Ctrl+Alt+J`, and it opens formatted. What you had copied stays copied.
+Select the text, press `Ctrl+Alt+J`, and it opens formatted. What you had copied stays copied. Press `Ctrl+F` to search it: matches are marked in the text and the tree shows only what fits.
 
 ![The JSON page with formatted text and its tree](docs/screenshots/json.png)
 

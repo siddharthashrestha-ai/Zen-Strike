@@ -34,6 +34,6 @@ const pic = async (name) => { await q.waitForTimeout(700); await q.screenshot({ 
 await b.go('Home'); await q.locator('.keys').waitFor(); await pic('home')
 await b.go('JSON'); await q.getByText('You never need to paste here').waitFor()
 await q.locator('.cm-content').fill('{"order":1042,"customer":{"name":"Asha","city":"Kathmandu"},"items":[{"sku":"TEA-01","qty":2,"price":4.5},{"sku":"CUP-07","qty":1,"price":12}],"paid":true,"notes":null}')
-await q.getByRole('button', { name: 'Format', exact: true }).click(); await pic('json')
+await q.getByRole('button', { name: 'Format', exact: true }).click(); await q.keyboard.press('Control+f'); await q.getByLabel('Search JSON').fill('price'); await pic('json')
 await q.setViewportSize({ width: 600, height: 168 }); await q.goto(`${q.url().split(/[?#]/)[0]}?theme=dark&look=glass&opening=0&note=1#popup-note`); await q.getByLabel('New note').fill('Attended a 30 minute meeting with the BA'); await pic('quick-note')
 await b.app.close(); ado.close()

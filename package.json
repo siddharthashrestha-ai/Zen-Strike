@@ -1,7 +1,7 @@
 {
   "name": "zen-strike",
   "productName": "Zen Strike",
-  "version": "0.8.3",
+  "version": "0.8.4",
   "updateUrl": "https://github.com/siddharthashrestha-ai/Zen-Strike/releases",
   "description": "Calm mind, one strike. A desktop command centre for developers.",
   "author": "Zen Strike",
@@ -81,5 +81,8 @@
     "typescript": "^7.1.2",
     "vite": "^8.4.5",
     "vitest": "^5.1.2"
+  },
+  "dependencies": {
+    "@codemirror/search": "^6.7.3"
   }
 }

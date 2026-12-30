@@ -1,8 +1,9 @@
 import { memo, useContext, useDeferredValue, useEffect, useMemo, useRef, useState } from 'react'
-import { ChevronDown, ChevronRight, Copy, Keyboard, Search, Undo2 } from 'lucide-react'
+import { flushSync } from 'react-dom'
+import { ArrowDown, ArrowUp, CaseSensitive, ChevronDown, ChevronRight, Copy, Keyboard, Replace, Search, Undo2, X } from 'lucide-react'
 import { childPath, escapeText, expandNested, JsonError, parse, print, sortKeys, stats, unescapeText, type JNode } from '../../../shared/json'
 import { api, useData, useEvent } from '../api'
-import { Editor, type EditorHandle } from '../Editor'
+import { Editor, type EditorHandle, type Found } from '../Editor'
 import type { Page } from '../main'
 import { Empty, Keys, Toast } from '../ui'
 
@@ -11,11 +12,12 @@ const preview = (n: JNode) => (n.t === 'obj' ? `{ ${n.entries.length} ${n.entrie
 const copyText = (n: JNode) => (n.t === 'str' ? n.v : print(n, 2))
 
 /** Paths to show for a search: every match and the branches that lead to it. */
-function findMatches(root: JNode, q: string) {
+function findMatches(root: JNode, q: string, matchCase: boolean) {
   const show = new Set<string>(), hits = new Set<string>()
-  const needle = q.toLowerCase()
+  // Text copied from the editor can carry its quotes and colon, such as "name":
+  const low = (s: string) => (matchCase ? s : s.toLowerCase()), needle = low(/^"([^"]+)"?\s*:?$/.exec(q)?.[1] ?? q)
   const walk = (n: JNode, path: string, key: string): boolean => {
-    let hit = key.toLowerCase().includes(needle) || (n.t !== 'obj' && n.t !== 'arr' && (n.t === 'str' ? n.v : preview(n)).toLowerCase().includes(needle))
+    let hit = low(key).includes(needle) || (n.t !== 'obj' && n.t !== 'arr' && low(n.t === 'str' ? n.v : preview(n)).includes(needle))
     if (hit) hits.add(path)
     if (n.t === 'obj') for (const e of n.entries) hit = walk(e.value, childPath(path, e.key), e.key) || hit
     if (n.t === 'arr') n.items.forEach((c, i) => { hit = walk(c, childPath(path, i), '') || hit })
@@ -57,18 +59,45 @@ export function Json({ hidden, go }: { hidden: boolean; go: (p: Page) => void })
   const [text, setText] = useState('')
   const [note, setNote] = useState('')
   const [q, setQ] = useState('')
+  const [matchCase, setMatchCase] = useState(false), [swap, setSwap] = useState(false), [by, setBy] = useState('')
+  const [hit, setHit] = useState<Found>({ count: 0, at: 0 })
+  const seek = useRef<HTMLInputElement>(null), [finding, setFinding] = useState(false)
+  const openSearch = () => { flushSync(() => setFinding(true)); seek.current!.focus(); seek.current!.select() }
+  const closeSearch = () => { setFinding(false); setQ(''); setSwap(false); area.current!.focus() }
   const [openTo, setOpenTo] = useState(2)
   const area = useRef<EditorHandle>(null)
   const [cfg] = useData(api.getSettings, 'settings')
   const format1 = cfg?.settings.shortcuts.format, unescape1 = cfg?.settings.shortcuts.unescape
   const badKey = cfg?.hotkeys.find((k) => !k.ok && (k.action === 'format' || k.action === 'unescape'))
-  const slow = useDeferredValue(text), query = useDeferredValue(q.trim())
+  const slow = useDeferredValue(text), query = useDeferredValue(q.trim()), asking = !!q.trim()
   const doc = useMemo(() => {
     if (!slow.trim()) return null
     try { const r = parse(slow); return { ...r, info: stats(r.root) } } catch (e) { return { error: e as Error } }
   }, [slow])
   const root = doc && 'root' in doc ? doc.root : null
-  const found = useMemo(() => (root && query ? findMatches(root, query) : null), [root, query])
+  const found = useMemo(() => (root && asking && query ? findMatches(root, query, matchCase) : null), [root, asking, query, matchCase])
+
+  useEffect(() => area.current!.find(q, matchCase, swap ? by : ''), [q, matchCase, swap, by])
+  const keys = useRef<(e: KeyboardEvent) => void>(() => {})
+  keys.current = (e) => {
+    const k = e.key.toLowerCase(), ctrl = e.ctrlKey && !e.altKey, inText = !!(e.target as Element).closest?.('.cm')
+    if (ctrl && !e.shiftKey && (k === 'f' || k === 'h')) {
+      const s = inText && !hit.at ? area.current!.selected() : ''
+      if (s) setQ(s)
+      if (k === 'h') setSwap(true)
+      openSearch()
+    } else if (e.key === 'F3' || (ctrl && k === 'g')) { if (q) area.current!.step(e.shiftKey); else openSearch() }
+    else if (e.key === 'Escape' && inText && finding) closeSearch()
+    else return
+    e.preventDefault(); e.stopPropagation()
+  }
+  // Caught before the editor sees them, so they work the same everywhere on this page.
+  useEffect(() => {
+    if (hidden) return
+    const on = (e: KeyboardEvent) => keys.current(e)
+    window.addEventListener('keydown', on, true)
+    return () => window.removeEventListener('keydown', on, true)
+  }, [hidden])
 
   const replace = (next: string, message: string) => {
     if (next !== text) area.current!.set(next)
@@ -114,18 +143,34 @@ export function Json({ hidden, go }: { hidden: boolean; go: (p: Page) => void })
         <button className="btn" disabled={!text.trim()} onClick={() => format(0)}>Minify</button>
         <button className="btn" disabled={!root} onClick={() => root && replace(print(sortKeys(root), 2), 'Keys sorted A to Z.')}>Sort keys</button>
         <span className="grow" />
+        <button className={`btn quiet ${finding ? 'on' : ''}`} title="Search (Ctrl+F)" aria-expanded={finding} onClick={() => (finding ? closeSearch() : openSearch())}><Search size={15} />Search</button>
         <button className="btn quiet" onClick={() => { area.current!.undo(); setNote('') }}><Undo2 size={15} />Undo</button>
         <button className="btn quiet" disabled={!text} onClick={() => onCopy(text, 'Text')}><Copy size={15} />Copy</button>
         <button className="btn quiet" onClick={() => void api.paste().then((t) => replace(t, 'Pasted.'))}>Paste</button>
         <button className="btn quiet" disabled={!text} onClick={() => replace('', 'Cleared.')}>Clear</button>
       </div>
+      {finding && <div className="seek" role="search" onKeyDown={(e) => { if (e.key === 'Escape') closeSearch() }}>
+        <div className={`field ${q && !hit.count ? 'none' : ''}`}>
+          <Search size={16} />
+          <input ref={seek} value={q} onChange={(e) => setQ(e.target.value)} placeholder="Search keys and values" aria-label="Search JSON" spellCheck={false}
+            onKeyDown={(e) => { if (e.key === 'Enter') { e.preventDefault(); area.current!.step(e.shiftKey) } }} />
+          {q && <span className="hits" role="status">{!hit.count ? 'No matches' : hit.at ? `${hit.at.toLocaleString()} of ${hit.count.toLocaleString()}` : `${hit.count.toLocaleString()} found`}</span>}
+        </div>
+        <button className="icon" aria-label="Previous match" title="Previous (Shift+Enter)" disabled={!hit.count} onClick={() => area.current!.step(true)}><ArrowUp size={16} /></button>
+        <button className="icon" aria-label="Next match" title="Next (Enter)" disabled={!hit.count} onClick={() => area.current!.step(false)}><ArrowDown size={16} /></button>
+        <button className={`icon ${matchCase ? 'on' : ''}`} aria-label="Match case" title="Match case" aria-pressed={matchCase} onClick={() => setMatchCase(!matchCase)}><CaseSensitive size={18} /></button>
+        <button className={`icon ${swap ? 'on' : ''}`} aria-label="Replace" title="Replace (Ctrl+H)" aria-pressed={swap} onClick={() => setSwap(!swap)}><Replace size={16} /></button>
+        {swap && <div className="swap"><input value={by} onChange={(e) => setBy(e.target.value)} placeholder="Replace with" aria-label="Replace with" spellCheck={false} onKeyDown={(e) => { if (e.key === 'Enter') { e.preventDefault(); area.current!.replace(false) } }} />
+          <button className="btn" disabled={!hit.count} onClick={() => area.current!.replace(false)}>Replace</button><button className="btn" disabled={!hit.count} onClick={() => { area.current!.replace(true); setNote('Replaced all matches.') }}>Replace all</button></div>}
+        <button className="icon" aria-label="Close search" title="Close (Esc)" onClick={closeSearch}><X size={16} /></button>
+      </div>}
       <div className="panes">
-        <Editor ref={area} onChange={(t, typed) => { setText(t); if (typed) setNote('') }} />
+        <Editor ref={area} onFound={setHit} onChange={(t, typed) => { setText(t); if (typed) setNote('') }} />
         <div className="treebox">
-          <div className="find"><Search size={14} /><input value={q} onChange={(e) => setQ(e.target.value)} placeholder="Find a key or value" aria-label="Find a key or value" />{found && <span>{found.hits.size}</span>}
+          <div className="treehead"><span className="grow">{found ? 'Only matches are shown' : 'Tree'}</span>
             <button className="link" onClick={() => setOpenTo(openTo === 1 ? 1.5 : 1)}>Collapse</button><button className="link" onClick={() => setOpenTo(openTo === 6 ? 6.5 : 6)}>Expand</button></div>
           <div className="tree" role="tree" aria-label="JSON tree">
-            {root ? found && !found.show.size ? <p className="muted pad">No key or value matches.</p> : <Node key={`${openTo}`} n={root} path="$" depth={0} openTo={openTo} found={found} onCopy={onCopy} />
+            {root ? found && !found.show.size ? <p className="muted pad">{hit.count ? 'The text on the left matches, but no single key or value does.' : 'No key or value matches.'}</p> : <Node key={`${openTo}`} n={root} path="$" depth={0} openTo={openTo} found={found} onCopy={onCopy} />
               : !err && format1 ? <div className="learn"><h3>You never need to paste here</h3>
                 <ol><li>Select messy JSON in any app, such as a browser, a log or your editor.</li><li>Press <Keys value={format1} /></li><li>It opens here, formatted. What you had copied stays copied.</li></ol>
                 <p>Try it now. Drag over this line, then press the keys:</p><code>{'{"name":"Zen","tags":["calm","sharp"],"ready":true}'}</code></div>
