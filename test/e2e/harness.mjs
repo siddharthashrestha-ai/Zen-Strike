@@ -20,7 +20,7 @@ export function sandbox() {
 }
 
 export async function launch(box, settings = {}, args = []) {
-  write(join(box.data, 'settings.json'), JSON.stringify({ shortcuts: { open: '', format: '', unescape: '', todo: '', note: '' }, ...settings }))
+  write(join(box.data, 'settings.json'), JSON.stringify({ shortcuts: { open: '', format: '', unescape: '', todo: '', note: '' }, ...settings, ...(settings.daily && { daily: { startTime: '00:00', ...settings.daily } }) }))
   const app = await _electron.launch({ ...(process.env.ZEN_EXE ? { executablePath: resolve(process.env.ZEN_EXE), args } : { args: [resolve('.'), ...args] }), env: { ...process.env, ZEN_STRIKE_DATA: box.data, ZEN_CLAUDE_HOME: box.home } })
   let page = await app.firstWindow({ timeout: 90000 })
   // The end-of-day card can open before the main window on a slow start.
@@ -30,7 +30,7 @@ export async function launch(box, settings = {}, args = []) {
   page.on('pageerror', (e) => errors.push(e.message))
   page.on('console', (m) => { if (m.type() === 'error') errors.push(m.text()) })
   await page.waitForSelector('nav, .popup, .quick')
-  return { app, page, errors, go: (n) => page.getByRole('navigation').getByRole('button', { name: n }).click(), shot: (n) => page.screenshot({ path: join(process.env.SHOTS || box.dir, `${n}.png`) }) }
+  return { app, page, errors, go: (n) => page.getByRole('navigation').getByRole('button', { name: n }).click(), shot: (n) => page.screenshot({ path: join(process.env.SHOTS || box.dir, `${n}.png`) }).catch((e) => console.log(`     no picture of ${n}: ${e.message.split('\n')[0]}`)) }
 }
 export const git = (cwd, ...a) => execFileSync('git', ['-C', cwd, ...a], { stdio: 'pipe' })
 

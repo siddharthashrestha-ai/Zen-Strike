@@ -47,6 +47,7 @@ export function createApi(h: Host) {
     saveSettings: (s: Settings) => {
       if (minutesOf(s.daily.time) === null) throw new Error('Use a 24-hour time such as 17:50.')
       if (!(s.daily.dayHours >= 0.5 && s.daily.dayHours <= 24)) throw new Error('Day hours must be between 0.5 and 24.')
+      if (minutesOf(s.daily.startTime) === null) throw new Error('Use a 24-hour time such as 09:00 for the start of your day.')
       if (!(s.radar.minutes >= 2 && s.radar.minutes <= 240)) throw new Error('Check for pull requests every 2 to 240 minutes.')
       const old = getSettings().daily
       setSettings(s)

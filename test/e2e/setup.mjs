@@ -24,7 +24,7 @@ const notes = JSON.parse(readFileSync(join(box.data, 'notes.json'), 'utf8')); ch
 check((await p.evaluate(() => window.zen.call('installTool', ['evil & calc']))).error === 'Not allowed', 'only the listed programs can be installed')
 // A server without our custom fields, as most teams have.
 const ado = await fakeDevOps({ custom: false }); ado.add(41001, 'User Story', 'A story'); ado.add(80000, 'Task', 'Older loose task')
-await p.evaluate(([url, ws]) => window.zen.call('getSettings', []).then((r) => window.zen.call('saveSettings', [{ ...r.ok.settings, daily: { ...r.ok.settings.daily, url, project: 'Zen', workspace: ws } }])).then(() => window.zen.call('savePat', ['fake-token'])), [ado.url, box.ws])
+await p.evaluate(([url, ws]) => window.zen.call('getSettings', []).then((r) => window.zen.call('saveSettings', [{ ...r.ok.settings, daily: { ...r.ok.settings.daily, startTime: '00:00', url, project: 'Zen', workspace: ws } }])).then(() => window.zen.call('savePat', ['fake-token'])), [ado.url, box.ws])
 await a.go('Daily log'); await p.getByRole('button', { name: 'Run now' }).click(); await p.getByText('Is this').or(p.getByRole('button', { name: 'Add a task' })).first().waitFor({ timeout: 150000 })
 await p.waitForFunction(() => !document.querySelector('fieldset')?.disabled); while (await p.locator('.task').count()) await p.getByRole('button', { name: /^Remove / }).first().click()
 await p.getByRole('button', { name: 'Add a task' }).click(); await p.getByLabel('Title').fill('Attended stand-up'); await p.waitForTimeout(200); await p.getByRole('button', { name: 'Yes, log this task' }).click(); await p.getByText('Today is logged').waitFor({ timeout: 20000 })

@@ -169,6 +169,7 @@ function LoggedDay({ s, cfg }: { s: DailyState; cfg: Settings }) {
     const { [base.id]: _old, ...rest } = a.edits
     save({ ...a, edits: Object.keys(e).length > 1 ? { ...rest, [base.id]: e as unknown as TaskEdit } : rest })
   }
+  const part = s.soFar !== undefined && s.loggedHours < s.dayHours
   const edits = Object.keys(a.edits).length, pending = edits + a.adds.length
   const after = total([...now.map((x) => x.t), ...a.adds])
   const errs = [...(a.adds.length ? planErrors(a.adds) : []), ...now.filter((x) => a.edits[x.base.id]).flatMap(({ t, base }) => [!t.title.trim() && `Task ${base.id} needs a title.`, !(t.hours > 0 && t.hours <= 24 && Number.isInteger(t.hours * 2)) && `Use steps of half an hour for task ${base.id}.`].filter((x): x is string => !!x))]
@@ -177,7 +178,7 @@ function LoggedDay({ s, cfg }: { s: DailyState; cfg: Settings }) {
     <div className="review">
       <section className="tasks day-done"><div className="scroll">
         <header><Enso logged={s.loggedHours} draft={Math.max(0, after - s.loggedHours)} day={s.dayHours} size={96} />
-          <div><h2>{dayName(s.date)} is logged</h2><p>{s.loggedHours} h in {count(tasks?.length ?? s.logged.length, 'task')}. Something not right? Change it here, or tell Claude.{s.date === openDays()[0] && ' You can still do that tomorrow.'}</p></div></header>
+          <div><h2>{part ? 'Logged so far' : `${dayName(s.date)} is logged`}</h2><p>{s.loggedHours} h in {count(tasks?.length ?? s.logged.length, 'task')}. Something not right? Change it here, or tell Claude.{part ? ' Run it again later today to add the rest.' : s.date === openDays()[0] && ' You can still do that tomorrow.'}</p></div></header>
         {(err || s.error || loadErr) && <p className="note bad" role="alert"><CircleAlert size={16} /><span>{err || s.error || loadErr}</span>{loadErr && <button className="link" onClick={reload}>Try again</button>}</p>}
         <Results s={{ ...s, results: s.results.filter((r) => r.status !== 'created' || r.detail.includes('Stopped at')) }} />
         <NewNotes s={s} disabled={s.thinking} send={ask} />
@@ -214,13 +215,13 @@ function Review({ s }: { s: DailyState }) {
   const end = useRef<HTMLDivElement>(null), box = useRef<HTMLTextAreaElement>(null)
   useEffect(() => { end.current?.scrollIntoView({ block: 'end' }) }, [s.chat.length, s.thinking])
   const creating = s.phase === 'creating', locked = creating || s.phase === 'drafting' || s.thinking
-  const errs = planErrors(plan), notes = plan.length ? [...errs, ...planWarnings(plan, s.loggedHours, s.dayHours)] : []
+  const errs = planErrors(plan), notes = plan.length ? [...errs, ...planWarnings(plan, s.loggedHours, s.dayHours, s.soFar)] : []
   const ask = (text = msg) => { const t = text.trim(); if (!t || locked) return; setMsg(''); api.dailyChat(t, s.date).then(() => setErr(''), (e) => setErr(e.message)) }
   const made = total(s.results.filter((r) => r.status === 'created').map((r) => ({ hours: plan.find((t) => t.title === r.title)?.hours ?? 0 })))
   return (
     <div className="review">
       <section className="tasks">
-        <h2>{creating ? 'Logging your day' : plan.length ? `Here is what you did ${openDays().indexOf(s.date) > 1 ? 'on ' : ''}${inText(s.date)}` : 'What did you work on?'}</h2>
+        <h2>{creating ? 'Logging your day' : plan.length ? `Here is what you did ${s.soFar === undefined ? '' : 'so far '}${openDays().indexOf(s.date) > 1 ? 'on ' : ''}${inText(s.date)}` : 'What did you work on?'}</h2>
         {(s.error || err) && <p className="note bad" role="alert"><CircleAlert size={16} />{err || s.error}</p>}
         {s.date !== openDays()[0] && <p className="muted latenote">DevOps always shows the day a task was created, so there it says today. Zen Strike counts these hours for {inText(s.date)}.</p>}
         <Results s={s} />
@@ -236,7 +237,7 @@ function Review({ s }: { s: DailyState }) {
           <Enso logged={s.loggedHours} draft={creating ? Math.max(0, total(plan) - made) : total(plan)} day={s.dayHours} size={124} />
           <Act kind="primary" run={() => api.dailyApprove(plan, s.date)} disabled={locked || errs.length > 0}>{creating ? `Creating ${Math.min(s.results.length + 1, plan.length)} of ${plan.length}` : !plan.length ? 'Nothing to log yet' : `Yes, log ${plan.length === 1 ? 'this task' : `these ${plan.length || ''} tasks`}`}</Act>
           {notes.slice(0, 2).map((w) => <p key={w} className="warn">{w}</p>)}
-          <label className="inline">Day total <input type="number" min={0.5} max={24} step={0.5} disabled={locked} key={s.dayHours} defaultValue={s.dayHours} onBlur={(e) => { const v = Number(e.target.value); if (v !== s.dayHours) api.dailyHours(v, s.date).then(() => setErr(''), (x) => setErr(x.message)) }} /> h</label>
+          <label className="inline" title={s.soFar === undefined ? undefined : 'Counted from the start of your day in Settings. Change it if you began later or took a break.'}>{s.soFar === undefined ? 'Day total' : 'Worked so far'} <input type="number" min={0.5} max={24} step={0.5} disabled={locked} key={s.soFar ?? s.dayHours} defaultValue={s.soFar ?? s.dayHours} onBlur={(e) => { const v = Number(e.target.value); if (v !== (s.soFar ?? s.dayHours)) api.dailyHours(v, s.date).then(() => setErr(''), (x) => setErr(x.message)) }} /> h</label>
         </div>
         <div className="chat" aria-live="polite">{s.chat.map((c, i) => <p key={i} className={c.role}>{c.text}</p>)}{s.thinking && <p className="assistant pulse">Updating your tasks</p>}<div ref={end} /></div>
         <div className="hints">{HINTS.map(([label, text]) => <button key={label} disabled={locked} onClick={() => start(box, setMsg, text)}>{label}</button>)}</div>

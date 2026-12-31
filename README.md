@@ -26,6 +26,8 @@ Everything else works without them. The daily log works with Azure DevOps projec
 3. **Check.** The app checks every story number against DevOps. You read the draft, edit it, or tell Claude what to change.
 4. **Log.** Only after you say yes does the app create the tasks. You can still change them today or tomorrow, and each change waits for your save.
 
+Run it at any time. During the day it logs only the hours since you started, and the run at the end of the day adds the rest. Set the start of your day in Settings.
+
 ### Forgot to log a day?
 
 Open **Daily log** and choose **Yesterday** at the top to log it or change its tasks. Claude drafts it from the chats, commits and notes of that day. Home also tells you when nothing was logged. The small calendar next to it holds the two days before, for example Friday when it is Monday.

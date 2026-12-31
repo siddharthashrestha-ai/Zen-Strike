@@ -8,7 +8,7 @@ export function DailyPopup() {
   const [s] = useData(api.daily, 'daily')
   const [err, setErr] = useState('')
   if (!s) return null
-  const errs = planErrors(s.plan), warns = planWarnings(s.plan, s.loggedHours, s.dayHours)
+  const errs = planErrors(s.plan), warns = planWarnings(s.plan, s.loggedHours, s.dayHours, s.soFar)
   const act = (p: Promise<unknown>) => void p.catch((e) => setErr(e.message))
   const edit = <button className="btn" onClick={() => act(api.show('daily'))}>{s.plan.length ? 'Edit or add work' : 'Open daily log'}</button>
   const made = s.results.filter((r) => r.status === 'created').length

@@ -30,10 +30,21 @@ export function planErrors(plan: PlanTask[]): string[] {
 }
 
 /** Worth showing, but the developer may still log the plan. */
-export function planWarnings(plan: PlanTask[], logged: number, dayHours: number): string[] {
+export function planWarnings(plan: PlanTask[], logged: number, dayHours: number, soFar?: number): string[] {
   const sum = total(plan) + logged
-  if (!plan.length || Math.abs(sum - dayHours) < 0.01) return []
-  return [`Adds up to ${sum} h, but your day is ${dayHours} h.`]
+  if (!plan.length || Math.abs(sum - (soFar ?? dayHours)) < 0.01) return []
+  return [soFar === undefined ? `Adds up to ${sum} h, but your day is ${dayHours} h.` : `Adds up to ${sum} h, but you worked about ${soFar} h so far.`]
+}
+
+/** Takes half hours from the longest tasks until the draft fits. Meetings keep their real length. */
+export function fit(plan: PlanTask[], left: number): PlanTask[] {
+  const out = plan.map((t) => ({ ...t }))
+  while (total(out) > left) {
+    const t = out.filter((x) => !x.meeting && x.hours > 0.5).sort((a, b) => b.hours - a.hours)[0]
+    if (!t) break
+    t.hours -= 0.5
+  }
+  return out
 }
 
 /** Keeps only real, allowed changes to a logged task. Used for Claude's answer and for the page alike. */

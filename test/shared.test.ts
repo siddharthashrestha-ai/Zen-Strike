@@ -1,9 +1,9 @@
 import { newer, parseRelease } from '../src/shared/update'
 import { describe, expect, it } from 'vitest'
 import { escapeText, expandNested, parse, print, sortKeys, unescapeText, childPath, JsonError } from '../src/shared/json'
-import { cleanEdit, collectionUrl, plainText, planErrors, planWarnings, noteIds, storyIds } from '../src/shared/tasks'
+import { cleanEdit, collectionUrl, fit, plainText, planErrors, planWarnings, noteIds, storyIds } from '../src/shared/tasks'
 import { buildState, fresh, nextStep, type Radar, type RadarPr } from '../src/shared/radar'
-import { countdown, dayName, handledAfter, isDue, openDays, nextRun, parseTime } from '../src/shared/schedule'
+import { countdown, dayName, firstWork, handledAfter, isDue, openDays, nextRun, parseTime, workedSoFar } from '../src/shared/schedule'
 
 const fmt = (s: string, i: 0 | 2 = 0) => print(parse(s).root, i)
 
@@ -191,4 +191,21 @@ describe('story numbers', () => {
   })
   it('may stand alone in a note only', () => expect([noteIds('call about 78938, then #41001.'), storyIds('call about 78938')]).toEqual([[78938, 41001], []]))
   it('leaves other numbers alone', () => expect(noteIds('paid 12,500.75 at 10:30 on 2026-12-29, build 1.2.34567, 30 minutes')).toEqual([]))
+})
+
+describe('hours worked so far', () => {
+  const at = (h: number, m = 0) => new Date(2026, 11, 31, h, m)
+  it('counts from the start of the day', () => expect([at(9, 5), at(10), at(10, 40), at(14), at(16)].map((d) => workedSoFar(d, '09:00', undefined, 7.5))).toEqual([0.5, 1, 1.5, 5, 7]))
+  it('is the whole day once the hours have passed', () => expect([workedSoFar(at(17, 50), '09:00', undefined, 7.5), workedSoFar(at(16, 30), '09:00', undefined, 7.5)]).toEqual([undefined, undefined]))
+  it('starts earlier when there was earlier work, but not from a late night', () => {
+    expect(workedSoFar(at(10), '09:00', firstWork(['09:40  b', '07:30  a', 'no time']), 7.5)).toBe(2.5)
+    expect(workedSoFar(at(10), '09:00', firstWork(['00:20  late', '09:30  a']), 7.5)).toBe(1)
+  })
+  it('never goes below half an hour', () => expect(workedSoFar(at(8), '09:00', undefined, 7.5)).toBe(0.5))
+  it('trims a draft that is too long, but not a meeting', () => {
+    const t = (hours: number, meeting?: boolean) => ({ parent: null, group: 'Meetings', category: 'Collaboration', hours, title: `t${hours}`, description: '', meeting })
+    expect(fit([t(5), t(2), t(0.5)], 2).map((x) => x.hours)).toEqual([0.5, 1, 0.5])
+    expect(fit([t(2, true), t(3)], 1).map((x) => x.hours)).toEqual([2, 0.5])
+  })
+  it('warns against the hours so far', () => expect(planWarnings([{ parent: null, group: 'Meetings', category: 'Collaboration', hours: 2, title: 'x', description: '' }], 0, 7.5, 1)).toEqual(['Adds up to 2 h, but you worked about 1 h so far.']))
 })

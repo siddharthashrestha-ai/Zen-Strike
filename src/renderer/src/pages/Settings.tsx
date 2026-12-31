@@ -84,6 +84,7 @@ export function SettingsPage() {
         <Check label="Show my drafted tasks every day" hint="You approve them before anything goes to DevOps." value={f.daily.enabled} onChange={(v) => daySave({ enabled: v })} />
         <div className="row wrap"><span className="inline">At <TimePicker label="Card time" value={f.daily.time} onChange={(time) => daySave({ time })} /></span>
           <label className="inline">for a <input type="number" min={0.5} max={24} step={0.5} value={f.daily.dayHours} onChange={(e) => day({ dayHours: Number(e.target.value) })} onBlur={() => daySave()} /> hour day</label>
+          <span className="inline">starting at <TimePicker label="Start of my day" value={f.daily.startTime} onChange={(startTime) => daySave({ startTime })} /></span>
           <label className="inline">up to <input type="number" min={1} max={600} value={f.daily.windowMinutes} onChange={(e) => day({ windowMinutes: Math.max(1, Number(e.target.value)) })} onBlur={() => daySave()} /> minutes late</label></div>
         <div className="days" role="group" aria-label="Days">{['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'].map((n, i) => <button key={n} aria-pressed={f.daily.days.includes(i)} onClick={() => daySave({ days: f.daily.days.includes(i) ? f.daily.days.filter((x) => x !== i) : [...f.daily.days, i] })}>{n}</button>)}</div>
       </section>

@@ -1,8 +1,8 @@
 import { net } from 'electron'
 import type { After, ChatTurn, DailyState, DaySummary, LoggedTask, PlanTask } from '../shared/types'
-import { DAYS_BACK, dayKey, dayName, isDue, nextRun, openDays, handledAfter } from '../shared/schedule'
+import { DAYS_BACK, dayKey, dayName, isDue, nextRun, openDays, handledAfter, firstWork, minutesOf, workedSoFar } from '../shared/schedule'
 import { meetingTasks, untitled } from '../shared/meetings'
-import { CATEGORIES, cleanEdit, GROUPS, noteIds, planErrors, storyIds, total } from '../shared/tasks'
+import { CATEGORIES, cleanEdit, fit, GROUPS, noteIds, planErrors, storyIds, total } from '../shared/tasks'
 import { Ado, StaleError, hoursOf, titleOf, typeOf } from './ado'
 import { readMeetings } from './calendar'
 import { askClaude } from './claude'
@@ -17,7 +17,7 @@ Rules:
 - Title starts with "Worked on ..." (discussions: "Discussion with ... about ..."; meetings: "Attended ..."). Plain words, specific, under 120 characters, unique.
 - description: 1-3 plain sentences on what was actually done. Say what is untested or uncommitted. Never invent work.
 - parent: the id of a User Story or Bug from KNOWN WORK ITEMS or named by the developer in a note or in the chat, otherwise null. Never guess an id.
-- hours: steps of 0.5, minimum 0.5. Spread the hours left over the story work in proportion to activity, so that draft hours + hours already logged = day total. When outside work is added, take its hours from the other work unless told otherwise. If the developer gives no duration for a meeting, use 0.5 and say so in the reply.
+- hours: steps of 0.5, minimum 0.5. Spread the hours under "Left to log" over the story work in proportion to activity, so that the whole draft adds up to exactly that. When the day is not over, those are only the hours worked so far: the rest of the day has not happened yet, so never draft or fill it. With few hours left, merge small work so that there is at most one task for each half hour, and name the biggest work. When nothing is left, add no tasks and say so. When outside work is added, take its hours from the other work unless told otherwise. If the developer gives no duration for a meeting, use 0.5 and say so in the reply.
 - NOTES are what the developer wrote down on purpose. Cover every note with a task, use the duration it gives, and do not also count that work under another task. When a note names a story or bug number, in any wording, that number is the parent of its task, also for a meeting, a discussion or help. Do not merge notes about different stories.
 - CHATS give the subject of each Claude chat and Claude's last answer. Use them to name the work and to see what was done, but a plan, proposal or question in an answer is not finished work.
 - UNCOMMITTED FILES were changed that day. Use them to see which work was done, never list them one by one.
@@ -124,7 +124,11 @@ export class Daily {
     if (!openDays().includes(day)) throw new Error(`Only today and the last ${DAYS_BACK} days can be logged or changed here.`)
     return day
   }
-  get(day = today()): DailyState { return this.rec(this.open(day)).state }
+  get(day = today()): DailyState {
+    const st = this.rec(this.open(day)).state
+    // Once the day is over, all of it counts.
+    return st.soFar !== undefined && day !== today() ? { ...st, soFar: undefined } : st
+  }
 
   private write() {
     // Work that is still running may belong to a day that has just closed, so nothing is dropped meanwhile.
@@ -168,6 +172,8 @@ export class Daily {
     this.s.snoozeUntil = undefined
     const st = this.get()
     this.write()
+    // A draft from earlier in the day lacks the work since then. It is completed, and what is there stays.
+    if (st.phase === 'ready' && st.soFar !== undefined && !again) return void this.draft(undefined, true).finally(() => this.onReady())
     // A draft that is not logged yet may hold the developer's own edits, so it is shown again and never replaced.
     if (st.phase === 'ready' && (again || st.plan.length || st.chat.some((c) => c.role === 'user'))) return this.onReady()
     void this.draft().finally(() => this.onReady())
@@ -209,7 +215,7 @@ export class Daily {
     if (this.busy) throw new Error('Still working on the last request.')
     const t = (await this.tasksOn(this.ado(), day)).map((w) => ({ id: w.id, title: titleOf(w), hours: hoursOf(w) }))
     if (!t.length || this.busy) return false
-    this.set(day, { phase: 'done', plan: [], results: [], error: undefined, logged: t, loggedHours: total(t), loggedAt: this.get(day).loggedAt ?? Date.now() })
+    this.set(day, { phase: 'done', plan: [], results: [], error: undefined, soFar: undefined, logged: t, loggedHours: total(t), loggedAt: this.get(day).loggedAt ?? Date.now() })
     return true
   }
 
@@ -227,12 +233,12 @@ export class Daily {
     try { await fn() } finally { this.busy = false }
   }
 
-  /** Read today's work and build a first draft. */
-  draft(day = today()) {
+  /** Read the work of a day and draft it. With `keep`, the draft that is there stays and only grows. */
+  draft(day = today(), keep = false) {
     return this.exclusive(async () => {
       this.open(day)
-      const kept = this.s.days[day]?.state.dayHours
-      this.s.days[day] = { state: { ...blank(day), ...(kept && { dayHours: kept }) } }
+      const last = this.s.days[day]?.state, kept = last?.dayHours, old = keep && last ? { plan: last.plan, chat: last.chat } : { plan: [], chat: [] }
+      this.s.days[day] = { state: { ...blank(day), ...(kept && { dayHours: kept }), ...old } }
       this.set(day, { phase: 'gathering' })
       try {
         const cfg = getSettings().daily
@@ -242,7 +248,7 @@ export class Daily {
           cfg.useMeetings && hasCalendar() ? readMeetings(day).catch((e: Error) => { calendar = e.message; return [] }) : []])
         const notes = getNotes(day).map((n) => n.late ? n.text : `${new Date(n.at).toTimeString().slice(0, 5)}  ${n.text}`).reverse()
         const text = [...notes, ...work.prompts, ...work.commits, ...work.worklog, ...work.chats, ...work.changed].join('\n')
-        const drafted = meetingTasks(met, [...notes, ...mine.map(titleOf)]), h = total(drafted)
+        const drafted = meetingTasks(met, [...notes, ...mine.map(titleOf), ...old.plan.map((t) => t.title)]).filter((t) => !old.plan.some((o) => o.title === t.title)), h = total(drafted)
         if (met.length) calendar = `Your calendar has ${met.length} finished ${met.length === 1 ? 'meeting' : 'meetings'} for this day. ${drafted.length ? `I drafted ${drafted.length === met.length ? '' : `${drafted.length} of them, `}${h} h.` : 'Your notes or logged tasks already cover them.'} Remove what you did not attend.${met.some((m) => untitled(m.title)) ? ' Your calendar link hides the meeting titles. In Outlook, publish the calendar with "Can view all details", then save that ICS link in Settings.' : ''}`
         const items = await Promise.all([...new Set([...noteIds([...notes, ...work.commands].join('\n')), ...storyIds(text)])].slice(0, 25).map(async (id) => {
           try {
@@ -255,22 +261,30 @@ export class Daily {
         this.rec(day).stories = known.map((k) => [k.w.id, titleOf(k.w)])
         this.rec(day).evidence = this.evidence(notes, work, known.map((k) => `${k.w.id} | ${typeOf(k.w)} | ${k.w.fields['System.State']} | ${titleOf(k.w)}` +
           k.tasks.map((t) => `\n    existing task: ${titleOf(t)} (${hoursOf(t)} h)`).join('')))
-        const { plan, notes: odd } = await this.resolveParents(day, drafted)
-        if (cfg.shareMeetings && plan.length) this.rec(day).evidence += `\n\nMEETINGS (already in the current draft)\n${clip(plan.map((t) => `${t.title} (${t.hours} h)`), 10_000)}`
+        const { plan: met2, notes: odd } = await this.resolveParents(day, drafted), plan = [...old.plan, ...met2]
+        if (cfg.shareMeetings && plan.some((t) => t.meeting)) this.rec(day).evidence += `\n\nMEETINGS (already in the current draft)\n${clip(plan.filter((t) => t.meeting).map((t) => `${t.title} (${t.hours} h)`), 10_000)}`
         const about = [calendar, ...odd].filter(Boolean).join(' ')
         const logged = mine.map((t) => ({ id: t.id, title: titleOf(t), hours: hoursOf(t) }))
         this.set(day, {
-          phase: 'drafting', plan, logged, loggedHours: logged.reduce((a, t) => a + t.hours, 0),
-          sources: { prompts: work.prompts.length, commits: work.commits.length, changed: work.changed.length, worklog: work.worklog.length, stories: known.length, notes: notes.length, meetings: plan.length }
+          phase: 'drafting', plan, soFar: day === today() ? workedSoFar(new Date(), cfg.startTime, firstWork([...notes, ...work.prompts]), this.get(day).dayHours) : undefined, logged, loggedHours: logged.reduce((a, t) => a + t.hours, 0),
+          sources: { prompts: work.prompts.length, commits: work.commits.length, changed: work.changed.length, worklog: work.worklog.length, stories: known.length, notes: notes.length, meetings: plan.filter((t) => t.meeting).length }
         })
         if (!text.trim()) {
-          this.set(day, { phase: 'ready', chat: [{ role: 'assistant', text: [about, `I found no notes, Claude chats, commits, changed files or work log for this day. Tell me what ${plan.length ? 'else ' : ''}you worked on and I'll draft the tasks.`].filter(Boolean).join(' ') }] })
+          this.set(day, { phase: 'ready', chat: [...old.chat, { role: 'assistant', text: [about, `I found no notes, Claude chats, commits, changed files or work log for this day. Tell me what ${plan.length ? 'else ' : ''}you worked on and I'll draft the tasks.`].filter(Boolean).join(' ') }] })
           return
         }
         // Without Claude the day can still be logged by hand.
-        const error = await this.answer(day, 'Draft the tasks for this day from the evidence. Then ask me about work done outside Claude, such as meetings.', [], about).then(() => undefined, (e: Error) => `${e.message} You can still add your tasks below and log them.`)
-        this.set(day, { phase: 'ready', error, ...(error && about && { chat: [{ role: 'assistant' as const, text: about }] }) })
-      } catch (e) { this.set(day, { phase: 'error', error: (e as Error).message }) }
+        const ask = keep && old.plan.length ? 'More of the day has passed. Keep every task in the current draft with its title and description. Raise hours or add tasks only for the work since then, until the hours left are used.'
+          : 'Draft the tasks for this day from the evidence. Then ask me about work done outside Claude, such as meetings.'
+        const error = await this.answer(day, ask, old.chat, about).then(() => undefined, (e: Error) => `${e.message} You can still add your tasks below and log them.`)
+        const st = this.get(day)
+        // The developer's own tasks stay, whatever Claude answered.
+        const mineToo = old.plan.filter((o) => !o.meeting && !st.plan.some((t) => t.title === o.title))
+        const all = [...mineToo, ...st.plan.map((t) => { const o = old.plan.find((x) => x.title === t.title); return o ? { ...o, hours: Math.max(o.hours, t.hours) } : t })]
+        // Notes may give their own durations, and those win over the clock.
+        const fits = st.soFar !== undefined && !notes.length && !old.plan.length ? fit(all, Math.max(0, st.soFar - st.loggedHours)) : all
+        this.set(day, { phase: 'ready', error, plan: fits, ...(error && about && { chat: [...old.chat, { role: 'assistant' as const, text: about }] }) })
+      } catch (e) { this.set(day, { phase: old.plan.length || old.chat.length ? 'ready' : 'error', error: (e as Error).message }) }
     })
   }
 
@@ -286,7 +300,7 @@ export class Daily {
     const st = this.get(day), met = st.plan.filter((t) => t.meeting)
     // Titles of meetings stay on this computer unless the developer allowed it. Claude then only hears how many hours they take.
     const hidden = getSettings().daily.shareMeetings ? [] : met, taken = st.loggedHours + total(hidden)
-    const prompt = `<evidence>\n${this.rec(day).evidence ?? '(none)'}\n</evidence>\n\n${this.about(day)}Day total: ${st.dayHours} h. Already logged today: ${st.loggedHours} h. Left to log: ${Math.max(0, st.dayHours - taken)} h.\n` +
+    const prompt = `<evidence>\n${this.rec(day).evidence ?? '(none)'}\n</evidence>\n\n${this.about(day)}${st.soFar === undefined ? `Day total: ${st.dayHours} h.` : `The day is NOT OVER. It is ${new Date().toTimeString().slice(0, 5)} and the developer has worked about ${st.soFar} h so far. Only those hours can be logged now.`} Already logged today: ${st.loggedHours} h. Left to log: ${Math.max(0, (st.soFar ?? st.dayHours) - taken)} h.\n` +
       (hidden.length ? `Calendar meetings of ${total(hidden)} h are drafted separately and are not shown to you. Count those hours as already logged, and do not add tasks for them. If the developer asks to change one, say it can be changed in the list.\n` : '') +
       `Tasks already logged today:\n${st.logged.map((t) => `- ${t.title} (${t.hours} h)`).join('\n') || '(none)'}\n\n` +
       `Current draft:\n${JSON.stringify(st.plan.filter((t) => !hidden.includes(t)).map(({ parentTitle: _t, meeting: _m, ...t }) => t), null, 1)}\n\n` +
@@ -412,7 +426,8 @@ export class Daily {
 
   setDayHours(h: number, day = today()) {
     if (!(h >= 0.5 && h <= 24)) throw new Error('Use between 0.5 and 24 hours.')
-    this.set(day, { dayHours: h })
+    const part = this.get(day).soFar !== undefined && h < this.get(day).dayHours
+    this.set(day, part ? { soFar: h } : { dayHours: h, soFar: undefined })
   }
 
   /** Creates exactly the plan the developer was looking at; anything else is refused. */
@@ -433,7 +448,9 @@ export class Daily {
         const failed = new Set(this.get(day).results.filter((r) => r.status === 'failed').map((r) => r.title))
         const left = seen.filter((t) => failed.has(t.title))
         this.set(day, { phase: left.length ? 'ready' : 'done', plan: left, ...(!left.length && { loggedAt: Date.now(), after: undefined }) })
-        if (day === today()) this.skip()
+        // A morning that is logged early must not cancel the run at the end of the day.
+        const now = new Date(), st = this.get(day), ahead = (minutesOf(getSettings().daily.time) ?? 0) > now.getHours() * 60 + now.getMinutes()
+        if (day === today() && !(ahead && st.soFar !== undefined && st.loggedHours < st.dayHours)) this.skip()
       } catch (e) { this.set(day, { phase: 'ready', error: (e as Error).message }) }
     })
   }

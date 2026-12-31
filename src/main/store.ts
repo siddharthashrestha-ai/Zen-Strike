@@ -38,7 +38,7 @@ const defaults = (): Settings => ({
   claudePath: '',
   model: 'sonnet',
   shortcuts: { open: 'Ctrl+Alt+Z', format: 'Ctrl+Alt+J', unescape: 'Ctrl+Alt+U', todo: 'Ctrl+Alt+T', note: 'Ctrl+Alt+P' },
-  daily: { enabled: false, time: '17:50', windowMinutes: 20, days: [1, 2, 3, 4, 5], dayHours: 7.5, url: '', project: '', workspace: '', shareMeetings: false, useMeetings: true },
+  daily: { enabled: false, time: '17:50', windowMinutes: 20, days: [1, 2, 3, 4, 5], dayHours: 7.5, startTime: '09:00', url: '', project: '', workspace: '', shareMeetings: false, useMeetings: true },
   radar: { enabled: true, notify: true, minutes: 10 },
   updateFolder: ''
 })

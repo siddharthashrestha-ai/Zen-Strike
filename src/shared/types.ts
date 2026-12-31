@@ -29,6 +29,8 @@ export interface DailySettings {
   /** 0 = Sunday */
   days: number[]
   dayHours: number
+  /** When work usually starts, such as 09:00. A run during the day only counts the hours since then. */
+  startTime: string
   url: string
   project: string
   workspace: string
@@ -89,6 +91,8 @@ export interface DailyState {
   loggedHours: number
   logged: { id: number; title: string; hours: number }[]
   dayHours: number
+  /** Set when the draft was made before the day was over: the hours worked until then. */
+  soFar?: number
   sources: { prompts: number; commits: number; worklog: number; stories: number; notes?: number; meetings?: number; changed?: number }
   results: CreateResult[]
   thinking: boolean

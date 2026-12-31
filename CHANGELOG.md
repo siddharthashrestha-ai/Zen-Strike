@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.8.5
+- A run during the day logs only the hours you have worked so far. Before, a run at 10 AM filled the whole day.
+- Settings has the start of your day, 9:00 AM at first. You can correct the hours next to each draft.
+- Logging the morning no longer cancels the run at the end of the day. That run adds the rest.
+- A morning draft you have not logged yet is completed at the end of the day, and your own changes in it stay.
+
 ## 0.8.4
 - The JSON page has a new, clean search. Press Ctrl+F or the Search button to open it. It marks every match in the text, shows only the matches in the tree, and counts them, such as "3 of 12".
 - Enter and Shift+Enter move between matches, and Esc closes the search.

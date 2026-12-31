@@ -76,3 +76,16 @@ export function countdown(ms: number): string {
   const d = Math.round(h / 24)
   return `in ${d} ${d === 1 ? 'day' : 'days'}`
 }
+
+/** The first moment of work in lines that start with a time. Anything before 5:00 belongs to a late night. */
+export function firstWork(lines: string[]): number | undefined {
+  const at = lines.map((l) => minutesOf(l.slice(0, 5))).filter((m): m is number => m !== null && m >= 300)
+  return at.length ? Math.min(...at) : undefined
+}
+
+/** Hours worked until now, in half hours. Undefined once the whole day has passed. */
+export function workedSoFar(now: Date, startTime: string, first: number | undefined, dayHours: number): number | undefined {
+  const at = now.getHours() * 60 + now.getMinutes(), start = Math.min(minutesOf(startTime) ?? 540, first ?? Infinity)
+  const h = Math.max(0.5, Math.round((at - start) / 30) / 2)
+  return h < dayHours ? h : undefined
+}
