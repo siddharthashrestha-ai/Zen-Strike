@@ -32,6 +32,10 @@ export interface DailySettings {
   url: string
   project: string
   workspace: string
+  /** Off: Claude never sees the titles of calendar meetings that are only drafted. */
+  shareMeetings: boolean
+  /** Draft tasks for calendar meetings. When off, a run does not read the calendar. */
+  useMeetings: boolean
 }
 
 export interface Shortcuts {
@@ -66,6 +70,8 @@ export interface PlanTask {
   hours: number
   title: string
   description: string
+  /** Drafted from the calendar. */
+  meeting?: boolean
 }
 
 export interface ChatTurn { role: 'user' | 'assistant'; text: string }
@@ -83,7 +89,7 @@ export interface DailyState {
   loggedHours: number
   logged: { id: number; title: string; hours: number }[]
   dayHours: number
-  sources: { prompts: number; commits: number; worklog: number; stories: number; notes?: number }
+  sources: { prompts: number; commits: number; worklog: number; stories: number; notes?: number; meetings?: number; changed?: number }
   results: CreateResult[]
   thinking: boolean
   /** Changes and forgotten work for a day that is already logged, waiting for a yes. */

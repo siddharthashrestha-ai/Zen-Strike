@@ -21,7 +21,7 @@ Everything else works without them. The daily log works with Azure DevOps projec
 
 ## How your day becomes DevOps tasks
 
-1. **Collect.** At the time you choose, or when you press Run now, the app reads your quick notes, what you asked Claude Code today, your commits and your work log. It also looks up the stories and bugs named there.
+1. **Collect.** At the time you choose, or when you press Run now, the app reads your quick notes, what you asked Claude Code today, how those chats ended, your commits, the names of changed files you have not committed, and your work log. It also looks up the stories and bugs named there.
 2. **Draft.** That text goes to Claude through the Claude Code on your computer, with all tools switched off, so Claude can only answer with a task list.
 3. **Check.** The app checks every story number against DevOps. You read the draft, edit it, or tell Claude what to change.
 4. **Log.** Only after you say yes does the app create the tasks. You can still change them today or tomorrow, and each change waits for your save.
@@ -39,6 +39,12 @@ DevOps always shows the real creation date of a task, so a task you log late say
 Press `Ctrl+Alt+P` in any app, write what happened, press Enter. Claude uses it in the next draft. Add a story or bug number, such as "meeting with Sam on user story 41001", and the task goes under it.
 
 ![The quick note box](docs/screenshots/quick-note.png)
+
+### Meetings from your calendar
+
+Paste a private Outlook calendar link in **Settings, Calendar** and every meeting that has ended becomes a task in your draft. Remove what you did not attend. Nothing is logged before you say yes. To leave meetings out, clear **Include meetings** next to **Run again**.
+
+To get the link, open Outlook on the web and go to **Settings, Calendar, Shared calendars, Publish a calendar**. Choose all details and copy the **ICS** link. Your company may have switched this off, and Outlook can take a while to show changes. Cancelled, private, all-day and free entries are left out. The link does not say which invitations you declined.
 
 ## Format JSON from any app
 
@@ -64,7 +70,7 @@ They work in every app and can be changed in Settings.
 
 ## Privacy
 
-Your data stays in `%APPDATA%\Zen Strike`. The DevOps token is encrypted for your Windows account and is only sent to your DevOps server. Today's work text goes to Claude under your own login when you draft or chat. There is no Zen Strike server and no tracking.
+Your data stays in `%APPDATA%\Zen Strike`. The DevOps token is encrypted for your Windows account and is only sent to your DevOps server. Today's work text goes to Claude under your own login when you draft or chat. That includes the names of files you changed, never their contents. The calendar link is encrypted too, and only used to read your calendar. Claude hears how many hours your drafted meetings take, and sees their titles only if you allow it in Settings. Once a meeting is logged in DevOps, its title is treated like any other task. There is no Zen Strike server and no tracking.
 
 ## Develop
 

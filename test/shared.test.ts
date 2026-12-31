@@ -76,6 +76,11 @@ describe('tasks', () => {
     expect(storyIds('US 41001, bug#12345 and story: 41001, port 50013')).toEqual([41001, 12345])
     expect(collectionUrl('https://h.example/Coll/Proj/_boards/')).toBe('https://h.example/Coll')
   })
+  it.each([
+    ['https://h.example/Coll', 'https://h.example/Coll'], ['https://dev.azure.com/org/Proj', 'https://dev.azure.com/org'],
+    ['https://h.example/tfs/Coll/Proj/_boards', 'https://h.example/tfs/Coll'], ['https://h.example/tfs/Coll/', 'https://h.example/tfs/Coll'], ['https://h.example/tfsdata/Proj', 'https://h.example/tfsdata'],
+    ['https://org.visualstudio.com/Proj', 'https://org.visualstudio.com'], ['https://org.visualstudio.com/', 'https://org.visualstudio.com'], ['https://org.visualstudio.com/DefaultCollection/Proj', 'https://org.visualstudio.com/DefaultCollection']
+  ])('finds the collection of %s', (url, want) => expect(collectionUrl(url)).toBe(want))
 })
 
 describe('schedule', () => {
